@@ -31,6 +31,10 @@
     ].join(":");
     const state = read(key || history.state?.back);
     if (state) {
+      for (const id of state.expandedRows || []) {
+        const row = document.getElementById(id);
+        if (row && !row.classList.contains("opened")) row.querySelector(".reveal-row")?.click();
+      }
       const link = links.find(a => a.getAttribute("href") === state.href
         && a.closest("tr")?.id === state.row && a.closest("details")?.dataset.kind === state.kind);
       const opened = new Set(state.opened);
@@ -61,6 +65,7 @@
       const state = {
         href: link.getAttribute("href"), row: link.closest("tr")?.id,
         kind: link.closest("details")?.dataset.kind,
+        expandedRows: [...book.querySelectorAll("tr.opened")].map(row => row.id),
         opened: details.filter(item => item.open).map(detailKey),
         query: location.search, y: window.scrollY, left: table?.scrollLeft || 0,
         top: table?.scrollTop || 0, pairs: list?.scrollTop || 0, labs: progress?.scrollTop || 0

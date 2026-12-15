@@ -1,14 +1,26 @@
 main:has(.gradebook) { max-width:1500px }
 main:has(#new-plan) { max-width:950px }
-.plan-list a {
-  display:grid; align-items:center; gap:14px; padding-block:18px;
-  grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto auto;
+.roster-box { border-top:1px solid var(--line) }
+.subjects {padding:8px 20px}
+.subjects-head,.subject {display:grid;grid-template-columns:minmax(0,2.4fr) repeat(3,minmax(104px,1fr));align-items:center;text-align:center;gap:8px}
+.subjects-head {font-size:13px;font-weight:500;color:var(--mute);padding:10px 0}
+.subject {border-top:1px solid var(--line);padding:8px 0}
+.subjects-head span:first-child,.subject a:first-child {text-align:left;padding-left:12px}
+.subject a {display:block;border-radius:12px;padding:13px 6px;font-size:16px;font-weight:520;font-variant-numeric:tabular-nums}
+.subject a:first-child {color:var(--ink)}
+.subject a:hover {background:#f5f8fe;text-decoration:none;color:var(--acc)}
+.subject small {display:block;color:var(--mute);font-size:13px;font-weight:400;margin-top:3px}
+.subject a:not(:first-child) small {display:none}
+.subjects ~ #new-plan:not(:target):not(:has(.notice)) {display:none}
+@media(max-width:720px) {
+  .subjects {padding:0 12px}
+  .subjects-head {display:none}
+  .subject {grid-template-columns:repeat(3,minmax(0,1fr));padding:12px 0;gap:4px}
+  .subject:first-of-type {border:none}
+  .subject a:first-child {grid-column:1/-1;padding:8px}
+  .subject a:not(:first-child) {padding:8px 2px;background:var(--surface)}
+  .subject a:not(:first-child) small {display:block;font-size:11px;margin:0 0 3px}
 }
-.plan-list a+a,.roster-box { border-top:1px solid var(--line) }
-.plan-list a:hover { text-decoration:none }
-.plan-list a:hover strong { text-decoration:underline }
-.plan-list a span:first-child { color:var(--ink) }
-.plan-list small { color:var(--mute) }
 .lab-row { display:grid; grid-template-columns:minmax(0,1fr) 135px 65px; align-items:end; gap:14px; margin-block:13px }
 .lab-row .delete { padding-block:14px }
 .lab-row:only-child button { visibility:hidden }
@@ -41,8 +53,6 @@ main:has(#new-plan) { max-width:950px }
 .lab-cell details { margin-top:5px; font-size:12px }
 .lab-cell details a { display:block; margin-bottom:6px }
 @media(max-width:620px) {
-  .plan-list a { grid-template-columns:minmax(0,1fr) auto; gap:3px 10px }
-  .plan-list a span:last-child { grid-area:1/2/4 }
   .lab-row { grid-template-columns:minmax(0,1fr) 86px 48px; gap:8px }
   .lab-row input[type=text],.lab-row input[type=number] { padding-inline:7px }
   .gradebook .scroll { max-height:none }

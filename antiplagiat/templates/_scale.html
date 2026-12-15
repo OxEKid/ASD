@@ -1,0 +1,39 @@
+<section class="card scale-panel" data-panel="scale" id="scale" tabindex="-1">
+  <h2>Рекомендации по группе</h2>
+  {% if scale_error %}<p role="alert" class="notice">{{ scale_error }}</p>{% endif %}
+  {% if saved %}<p role="status" class="success">Шкала сохранена. Рекомендации пересчитаны.</p>{% endif %}
+  {% if summary.maximum %}
+  <div class="scale-layout">
+  <div>
+  <p class="mute">Оценка появляется после зачёта всех обязательных работ. Решение остаётся за преподавателем.</p>
+  <div class="distribution">
+    {% for mark in ['5','4','3','2'] %}
+    {% set n = summary.grades[mark] %}
+    <div><strong>{{ mark }}</strong>
+      <span>{% if mark == '2' %}ниже {{ plan.scale[0] }} %{% else %}от {{ plan.scale[mark|int - 3] }} %{% endif %}</span>
+      <div class="bar"><i style="width:{{ (100*n/size)|round(2) if size else 0 }}%"></i></div>
+      <b>{{ n }}</b>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="mute">С рекомендацией {{ summary.ready }} из {{ size }}. Пороги применяются до округления.</p>
+  </div>
+  <form action="/plans/{{ plan.id }}/scale" method="post" class="scale-form">
+    <h3>Минимальный процент для каждой оценки</h3>
+    <p class="mute">Изменения действуют только в этой ведомости. Набранные баллы сохранятся.</p>
+    <input type="hidden" name="revision" value="{{ plan.scale_revision }}">
+    <div class="scale-fields">
+    {% for field in ['three','four','five'] %}
+      <label class="field">На {{ loop.index + 2 }}<span><input name="{{ field }}" type="number" min="1" max="100" step="1" value="{{ plan.scale[loop.index0] }}" required> %</span></label>
+    {% endfor %}
+    </div>
+    <div class="actions"><button type="submit" class="btn small">Сохранить шкалу</button>
+    <button type="button" class="reset-filter" data-defaults="{{ defaults|join(',') }}">Вернуть {{ defaults|join(' / ') }}</button></div>
+  </form>
+  </div>
+  {% else %}
+  <p>План без баллов. При выполнении всех работ рекомендация — «Зачёт».</p>
+  <p>Зачёт получили {{ summary.ready }} из {{ size }}.</p>
+  {% endif %}
+  <a class="to-students" data-open="gradebook" href="#gradebook">К ведомости →</a>
+</section>

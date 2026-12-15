@@ -8,27 +8,29 @@
 <h1>Изменить план</h1>
 {% else %}
 <section class="hero">
-  <div><h1>Ведомости</h1><p>Для каждой группы и дисциплины нужен свой план лабораторных.</p></div>
+  <div><h1>Ведомости</h1>{% if not plans %}<p>Создайте план для первой группы и дисциплины.</p>{% endif %}</div>
   <div class="actions">
     <a class="btn ghost" href="/groups">Архив 2–5</a>
-    {% if plans %}<a class="btn" href="#new-plan">Создать план</a>{% endif %}
+    {% if plans %}<a class="btn" href="#new-plan" id="make-plan">Создать план</a>{% endif %}
   </div>
 </section>
 {% if plans %}
-<nav class="card history-list plan-list" aria-label="Открыть ведомость">
+<nav class="card subjects" aria-label="Открыть ведомость">
+  <div class="subjects-head"><span>Группа и дисциплина</span><span>Завершили</span><span>Проверить</span><span>Совпадения</span></div>
   {% for plan in plans %}
-  <a href="/plans/{{ plan.id }}">
-    <span>Группа {{ plan.group }}</span>
-    <strong>{{ plan.discipline }}</strong>
-    <small>Работ {{ plan.labs|length }} · Студентов {{ plan.students|length }}</small>
-    <span aria-hidden="true">→</span>
-  </a>
+  <div class="subject">
+    <a href="/plans/{{ plan.id }}"><strong>{{ plan.discipline }}</strong>
+      <small>Группа {{ plan.group }} · Работ {{ plan.labs|length }} · Студентов {{ plan.students|length }}</small></a>
+    <a href="/plans/{{ plan.id }}?view=complete" aria-label="Завершили, {{ plan.discipline }}"><small>Завершили</small>{{ plan.stats.ready }} из {{ plan.students|length }}</a>
+    <a href="/plans/{{ plan.id }}?view=review" aria-label="Проверить, {{ plan.discipline }}"><small>Проверить</small>{{ plan.stats.pending_count }}</a>
+    <a href="/plans/{{ plan.id }}?tab=matches" aria-label="Совпадения, {{ plan.discipline }}"><small>Совпадения</small>{{ plan.stats.flagged }}</a>
+  </div>
   {% endfor %}
 </nav>
 {% endif %}
 {% endif %}
 <section class="card section" id="new-plan">
-  {% if not editing %}<h2>Новый план БРС</h2>{% endif %}
+  {% if not editing %}<div class="section-heading"><h2>Новый план БРС</h2>{% if plans %}<a href="/plans">Отмена</a>{% endif %}</div>{% endif %}
   {% if error %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ error }}{% if reselect %} Выберите файл списка заново.{% endif %}</p>{% endif %}
   <form action="{% if editing %}/plans/{{ editing.id }}/edit{% else %}/plans#new-plan{% endif %}" method="post" enctype="multipart/form-data">
     <div class="form-row">

@@ -6,6 +6,7 @@ import json
 import re
 from difflib import get_close_matches
 from pathlib import Path
+from unicodedata import normalize
 
 from . import db
 
@@ -104,7 +105,7 @@ def parse_students(text, upload):
         lines.extend(_file_names(upload))
     students = set()
     for line in lines:
-        name = line.strip()
+        name = normalize("NFC", line.strip())
         if not name:
             continue
         if name in students:
@@ -115,7 +116,7 @@ def parse_students(text, upload):
 
 def _name_key(name):
     # Только для подсказки. В базе остаются точные написания, включая номера тёзок.
-    return " ".join(sorted(re.findall(r"[^\W_]+", name.casefold().replace("ё", "е"))))
+    return " ".join(sorted(re.findall(r"[^\W_]+", normalize("NFC", name).casefold().replace("ё", "е"))))
 
 
 def batch_peers(names):
@@ -199,7 +200,7 @@ def export_csv(plan, summary):
     labs = summary["labs"]
     titles = [f"{lab['name']} (макс. {lab['maximum']})" for lab in labs]
     writer.writerow(["Группа", "Дисциплина", "Студент", *map(_excel_text, titles),
-                     "Баллы", "Процент баллов", "Зачтено", "Досдать", "Проверить"])
+                     "Баллы", "Процент баллов", "Зачтено", "Досдать", "Проверить", "Рекомендация"])
     for row in summary["rows"]:
         results = [cell["status"] if cell["points"] is None else f"Зачтено · {cell['points']}/{lab['maximum']}"
                    for lab, cell in zip(labs, row["cells"])]
@@ -208,5 +209,6 @@ def export_csv(plan, summary):
             plan["group"], plan["discipline"], row["student"], *results,
             f"{row['total']} из {summary['maximum']}", row["percent"], f"{row['passed']} из {len(labs)}",
             ", ".join(row["missing"]) or "—", ", ".join(row["pending"]) or "—",
+            row["recommendation"],
         ]))
     return output.getvalue().encode("utf-8-sig")

@@ -3,6 +3,19 @@ from collections import defaultdict
 from itertools import combinations
 from . import analyzer
 
+DEFAULT_SCALE = (60, 75, 90)
+
+
+def recommend(total, maximum, missing, pending, scale):
+    """Рекомендация по принятой работе без округления на границе."""
+    if pending:
+        return "Проверить"
+    if missing:
+        return "Досдать"
+    if not maximum:
+        return "Зачёт"
+    return str(2 + sum(total * 100 >= threshold * maximum for threshold in scale))
+
 
 def report_summary(check):
     works = {w["student"]: w for w in check["works"]}
@@ -195,6 +208,7 @@ def plan_summary(plan, checks, decisions):
     """Одна ведомость для экрана и CSV, включая незагруженные лабораторные."""
     labs = plan["labs"]
     maximum = sum(lab["maximum"] for lab in labs)
+    grades = dict.fromkeys(("5", "4", "3", "2", "Зачёт"), 0)
     relevant = [c for c in checks if c.get("grading") == "brs" and c.get("plan_id") == plan["id"]]
     _, students, flagged_by_student, flags = _attempts(relevant)
     for student in plan["students"]:
@@ -231,7 +245,11 @@ def plan_summary(plan, checks, decisions):
                     pending.append(lab["name"])
             cells.append(dict(history=history, current=current, matches=flagged_by_student[key, student],
                               status=status, points=points))
+        recommendation = recommend(total, maximum, missing, pending, plan.get("scale", DEFAULT_SCALE))
+        if recommendation in grades:
+            grades[recommendation] += 1
         rows.append(dict(student=student, cells=cells, total=total, percent=_points_percent(total, maximum),
+                         recommendation=recommendation,
                          passed=passed, complete=bool(labs) and passed == len(labs),
                          missing=missing, pending=pending))
     return dict(rows=rows, labs=labs, maximum=maximum, flagged=len(flags), flags=flags, reports=reports,
@@ -239,7 +257,7 @@ def plan_summary(plan, checks, decisions):
                 pending_count=sum(len(row["pending"]) for row in rows),
                 missing_count=sum(len(row["missing"]) for row in rows),
                 matched_students=len({flag[side] for flag in flags for side in ("a", "b")}),
-                ready=sum(row["complete"] for row in rows))
+                grades=grades, ready=sum(row["complete"] for row in rows))
 
 
 def group_summary(checks, marks, detail_check=None):

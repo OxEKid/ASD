@@ -1,7 +1,6 @@
-{% set size = summary.rows|length %}
 <div class="plan-toolbar">
   <div class="plan-select">
-    <a href="/plans">Все ведомости</a><span aria-hidden="true">/</span>
+    <a href="/plans">‹ Все ведомости</a>
     <label class="picker">
       <select id="plan-switch" aria-label="Группа и дисциплина">
         {% for group, group_plans in plans|groupby('group', case_sensitive=true) %}
@@ -15,16 +14,13 @@
     </label>
   </div>
   <div class="actions">
-    <a href="#gradebook">К таблице</a>
-    <a href="#history">История · {{ checks|length }}</a>
-    <a href="#roster">Список группы</a>
-    {% if not checks and not plan.locked %}<a href="/plans/{{ plan.id }}/edit">Изменить план</a>{% endif %}
+    {% if not checks and not plan.locked %}<a class="edit-plan" href="/plans/{{ plan.id }}/edit">Изменить план</a>{% endif %}
   </div>
 </div>
 <header class="plan-title">
   <div>
     <h1>{{ plan.discipline }}</h1>
-    <p>Группа {{ plan.group }} · Обязательных работ {{ summary.labs|length }} · Максимум баллов {{ summary.maximum }}</p>
+    <p>Группа {{ plan.group }} · Студентов {{ size }} · Работ {{ summary.labs|length }}{% if summary.maximum %} · Максимум {{ summary.maximum }} б.{% endif %}</p>
   </div>
   <div class="actions">
     <a class="btn ghost" href="/plans/{{ plan.id }}/export">Вся ведомость CSV</a>
@@ -38,8 +34,14 @@
     </details>
   </div>
 </header>
+{% set sections = [('gradebook','Ведомость'),('progress','По работам'),('matches','Совпадения'),('roster','Список группы'),('history','История'),('scale','Шкала оценок')] %}
+<nav class="board-tabs" aria-label="Разделы ведомости" data-initial="{{ 'roster' if error or remove_error else tab|default('gradebook') }}">
+  {% for key, title in sections %}
+  <a href="#{{ key }}" data-tab="{{ key }}">{{ title }}{% if key == 'history' %} <span>{{ checks|length }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>
 {% if size %}
-<nav class="totals" aria-label="Сводка по всей группе">
+<nav class="totals" data-panel="gradebook" aria-label="Сводка по всей группе">
   <a class="total done" data-filter="complete" href="#gradebook">
     <span>Все ЛР зачтены</span><strong>{{ summary.ready }} <small>из {{ size }}</small></strong>
     <span>{{ "студента" if size % 10 == 1 and size % 100 != 11 else "студентов" }}</span>
@@ -53,19 +55,18 @@
   <a class="total missing" data-filter="missing" href="#gradebook">
     <span>Нужно досдать</span><strong>{{ summary.missing_count }}</strong><span>{{ units(summary.missing_count) }}</span>
   </a>
-  <a class="total matches" href="#matches">
+  <a class="total matches" href="#matches" data-open="matches">
     <span>Совпадения</span><strong>{{ summary.flagged }}</strong>
     <span>{{ units(summary.flagged, "пара", "пары", "пар") }} · {{ summary.matched_students }} {{ units(summary.matched_students, "участник", "участника", "участников") }}</span>
   </a>
 </nav>
 {% else %}
-<section class="card no-roster"><h2>В группе пока нет студентов</h2>
+<section class="card no-roster" data-panel="gradebook"><h2>В группе пока нет студентов</h2>
   <p>Добавьте список группы или загрузите первую работу. В ведомости появятся все студенты, в том числе без сдач.</p>
-  <a href="#roster">Добавить студентов</a>
+  <a data-open="roster" href="#roster">Добавить студентов</a>
 </section>
 {% endif %}
-<div class="overview">
-  <section class="card progress-panel">
+  <section class="card progress-panel" data-panel="progress" id="progress" tabindex="-1">
     <div class="section-heading"><h2>Прогресс по лабораторным</h2><small class="mute">Вся группа</small></div>
     <div class="progress-list" role="region" aria-label="Статусы по лабораторным" tabindex="0">
       <div class="progress-head" aria-hidden="true">
@@ -95,7 +96,7 @@
       {% endfor %}
     </div>
   </section>
-  <section class="card match-panel" id="matches" tabindex="-1">
+  <section class="card match-panel" id="matches" data-panel="matches" tabindex="-1">
     <div class="section-heading"><h2>Активные пары</h2>
       {% if summary.flags %}<a href="#gradebook" data-filter="matches">Участники</a>{% endif %}
     </div>
@@ -117,4 +118,3 @@
     <p class="mute">В последних принятых работах нет отмеченных пар.</p>
     {% endif %}
   </section>
-</div>

@@ -19,6 +19,8 @@ REPORTS = Path(__file__).resolve().parents[1] / "demo" / "demo_reports.zip"
 
 def create_plan(page, group):
     page.goto("/plans")
+    if page.locator("#make-plan").is_visible():
+        page.locator("#make-plan").click()
     form = page.locator("#new-plan")
     form.locator("[name=group]").fill(group)
     form.locator("[name=discipline]").fill("Практикум")
@@ -55,6 +57,7 @@ def grades(page, plan):
 
 def select_anna(page, plan, lab):
     page.goto(plan)
+    page.locator('[data-tab="progress"]').click()
     page.locator(".segment.review").nth(lab).click()
     page.locator("#find-student").fill("аНнА")
     assert page.locator("#found").inner_text() == "Показано 1 из 4"
@@ -80,11 +83,17 @@ def exercise(browser, address):
         tab.set_default_timeout(45000)
         tab.on("pageerror", lambda error: errors.append(str(error)))
     first = create_plan(page, "Показ 1")
+    for section in ("history", "roster", "scale", "gradebook"):
+        page.locator(f'[data-tab="{section}"]').click()
+        assert page.locator("#" + section).is_visible()
+    page.locator(".edit-plan").click()
+    assert page.locator("#new-plan").is_visible()
     other = create_plan(second, "Показ 2")
     old_check = upload(page, first, 0, REPORTS)
     upload(second, other, 0, REPORTS)
     baseline = grades(second, other)
     page.goto(first)
+    page.locator('[data-tab="matches"]').click()
     assert page.locator(".match").count() == 1
     page.locator(".match").click()
     assert page.locator("mark").count() > 0
@@ -119,19 +128,29 @@ def exercise(browser, address):
     assert page.locator("tr", has=page.locator("td:first-child", has_text="Анна")).locator(".not-all").count() == 1
     anna = grades(page, first)["Анна"]
     assert (anna["Баллы"], anna["Процент баллов"], anna["Зачтено"]) == ("12 из 12", "100 %", "1 из 2")
+    assert anna["Рекомендация"] == "Досдать"
+    page.locator('[data-grade="Досдать"] button').first.click()
+    assert "Защита · без баллов · Не сдано" in page.locator("#grade-reason").inner_text()
+    page.keyboard.press("Escape")
     page.set_viewport_size({"width": 390, "height": 810})
     upload(page, first, 1, REPORTS)
     select_anna(page, first, 1)
     score(page, 0)
     page.locator("tr:target .row-context a").click()
-    page.locator(".reset-filter").click()
+    page.locator(".search-tools [data-reset]").click()
     assert page.locator("tr", has=page.locator("td:first-child", has_text="Анна")).locator(".all-passed").count() == 1
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert grades(page, first)["Анна"]["Зачтено"] == "2 из 2"
+    assert grades(page, first)["Анна"]["Рекомендация"] == "5"
+    page.locator('[data-grade="5"] button').click()
+    assert "от 90 %" in page.locator("#grade-reason").inner_text()
+    page.locator("#grade-reason form button").click()
     print("Группы, пара, подсветка, очередь, поиск, возврат, 100 % при 1/2 и 0/0 при 2/2 проверены.")
 
     # В первой вкладке остаётся прежняя сдача. Во второй принимается новый отчёт.
-    page.locator("tr", has=page.locator("td:first-child", has_text="Анна")).locator("td[data-lab='0'] a").first.click()
+    anna_row = page.locator("tr", has=page.locator("td:first-child", has_text="Анна"))
+    anna_row.locator(".reveal-row").click()
+    anna_row.locator("td[data-lab='0'] a").first.click()
     assert urlparse(page.url).path == old_check
     replacement = dict(name="Анна.txt", mimeType="text/plain",
                        buffer="Новый текст про сортировку массива целых чисел методом простого выбора.".encode())

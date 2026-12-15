@@ -5,18 +5,20 @@
 {% block body %}
 {% if plan_error %}<p class="notice" role="alert">{{ plan_error }}</p>{% endif %}
 {% set status_keys = {"Зачтено": "passed", "Не проверено": "review", "Не зачтено": "fail", "Ошибка загрузки": "error", "Не сдано": "absent"} %}
+{% set size = summary.rows|length %}
 {% include "_overview.html" %}
-<section class="card section gradebook" id="gradebook" tabindex="-1">
+<section class="card section gradebook" data-panel="gradebook" id="gradebook" tabindex="-1">
   {% include "_filters.html" %}
   {% if summary.rows %}
   <div class="scroll section" tabindex="0" role="region" aria-label="Результаты студентов">
     <table class="compact">
       <thead><tr>
         <th scope="col">Студент</th>
+        <th scope="col" class="rec-head">Рекомендация</th>
         <th scope="col">Баллы</th>
         <th scope="col">Процент</th>
         <th scope="col">Зачтено</th>
-        {% for lab in summary.labs %}<th scope="col" class="lab-cell{{ ' long-label' if lab.name|length > 12 }}">{{ lab.name }} <small>макс. {{ lab.maximum }}</small></th>{% endfor %}
+        {% for lab in summary.labs %}<th scope="col" class="lab-cell{{ ' long-label' if lab.name|length > 12 }}" title="{{ lab.name }}">{% if lab.name|length > 12 %}<span class="brief-status">ЛР{{ loop.index }}</span><span class="full-status">{{ lab.name }}</span>{% else %}{{ lab.name }}{% endif %} <small>макс. {{ lab.maximum }}</small></th>{% endfor %}
         <th scope="col">Досдать</th>
         <th scope="col">Проверить</th>
       </tr></thead>
@@ -24,8 +26,24 @@
       {% for row in summary.rows %}
         <tr id="{{ student_anchor(row.student) }}"
             data-filters="{{ 'review' if row.pending }} {{ 'missing' if row.missing }} {{ 'matches' if row.cells|selectattr('matches')|list }} {{ 'complete' if row.complete }}">
-          <td><strong>{{ row.student }}</strong></td>
-          <td data-label="Баллы"><strong>{{ row.total }}/{{ summary.maximum }}</strong></td>
+          <td><strong>{{ row.student }}</strong><button class="reveal-row" type="button" aria-expanded="false">Работы</button></td>
+          <td data-label="Рекомендация" data-grade="{{ row.recommendation }}">
+            <button type="button" class="grade {{ 'ready' if row.complete else 'waiting' }}" aria-haspopup="dialog"
+                    title="Как получилась рекомендация" aria-label="{{ row.student }} · {{ row.recommendation }} · Пояснение">{{ row.recommendation }}</button>
+            <template>
+              <p>Зачтено работ {{ row.passed }} из {{ summary.labs|length }}.{% if summary.maximum %} Баллы {{ row.total }} из {{ summary.maximum }} ({{ row.percent }}).{% endif %}</p>
+              {% if not row.complete %}
+              <p>Остались обязательные работы. Для рекомендации нужен зачёт по каждой, включая работы без баллов.</p>
+              {% elif not summary.maximum %}
+              <p>Все работы зачтены. В этом плане оценки по баллам нет.</p>
+              {% elif row.recommendation == "2" %}
+              <p>Для оценки 3 нужно от {{ plan.scale[0] }} %. Набрано меньше этого порога.</p>
+              {% else %}
+              <p>Для оценки {{ row.recommendation }} нужно от {{ plan.scale[row.recommendation|int - 3] }} %.{% if row.recommendation != "5" %} Следующий порог — {{ plan.scale[row.recommendation|int - 2] }} %.{% endif %}</p>
+              {% endif %}
+            </template>
+          </td>
+          <td data-label="Баллы"><strong>{{ row.total }}/{{ summary.maximum }}</strong>{% if summary.maximum %}<small class="stack-percent">{{ row.percent }}</small>{% else %}<span class="brief-status">Без баллов</span>{% endif %}</td>
           <td data-label="Процент">{{ row.percent }}</td>
           <td data-label="Зачтено"><span class="badge {{ 'all-passed' if row.complete else 'not-all' }}">{{ row.passed }}/{{ summary.labs|length }} · {{ "Все" if row.complete else "Не все" }}</span></td>
           {% for cell in row.cells %}
@@ -33,11 +51,12 @@
           <td class="lab-cell" data-lab="{{ loop.index0 }}" data-status="{{ status_keys[cell.status] }}" data-label="{{ lab.name }} · макс. {{ lab.maximum }}">
             <div>
             {% if cell.current %}
-              <a href="/check/{{ cell.current.cid }}#{{ student_anchor(row.student) }}">
-                {% if cell.points is not none %}<strong>{{ cell.points }}/{{ lab.maximum }}</strong> {% endif %}{{ cell.status }}
+              <a href="/check/{{ cell.current.cid }}#{{ student_anchor(row.student) }}" title="{{ lab.name }} · {{ cell.status }}{% if cell.points is not none %} · {{ cell.points }}/{{ lab.maximum }}{% endif %}">
+                <span class="full-status">{% if cell.points is not none %}<strong>{{ cell.points }}/{{ lab.maximum }}</strong> {% endif %}{{ cell.status }}</span>
+                <span class="brief-status">{% if cell.points is not none %}{% if lab.maximum %}{{ cell.points }}/{{ lab.maximum }}{% else %}Зачёт{% endif %}{% elif cell.status == 'Не проверено' %}Проверить{% else %}Пересдать{% endif %}</span>
               </a>
             {% elif cell.history %}
-              <a href="/check/{{ cell.history[-1].cid }}/work?{{ query(student=row.student) }}">{{ cell.status }}</a>
+              <a href="/check/{{ cell.history[-1].cid }}/work?{{ query(student=row.student) }}"><span class="full-status">{{ cell.status }}</span><span class="brief-status">Ошибка</span></a>
             {% else %}
               <span class="mute">{{ cell.status }}</span>
             {% endif %}
@@ -67,10 +86,20 @@
       </tbody>
     </table>
   </div>
+  <dialog id="grade-reason" aria-labelledby="reason-name">
+    <h2 id="reason-name"></h2>
+    <div id="reason-text"></div>
+    <div id="reason-tasks"></div>
+    <div class="actions">
+      <button type="button" id="reason-scale">Шкала оценок</button>
+      <form method="dialog"><button class="btn small" autofocus>Закрыть</button></form>
+    </div>
+  </dialog>
   {% endif %}
 </section>
-<section class="card section" id="roster">
+<section class="card section" id="roster" data-panel="roster" tabindex="-1">
   <h2>Список группы {{ plan.group }}</h2>
+  {% if plan.students %}<ul class="roster-list">{% for name in plan.students %}<li><a href="?q={{ name|urlencode }}" data-person="{{ name }}">{{ name }}</a></li>{% endfor %}</ul>{% endif %}
   <details class="roster-box" {% if error or not summary.rows %}open{% endif %}>
     <summary>Добавить студентов в группу</summary>
     {% if error %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ error }}{% if reselect %} Выберите файл списка заново.{% endif %}</p>{% endif %}
@@ -104,7 +133,7 @@
   {% endif %}
   {% if removed %}<p role="status" tabindex="-1" autofocus>Запись убрана из группы. При следующей загрузке выберите нужного студента в предпросмотре.</p>{% endif %}
 </section>
-<section class="card section" id="history">
+<section class="card section" id="history" data-panel="history" tabindex="-1">
   <h2>История проверок</h2>
   {% if checks %}
     <ul class="check-list">{% for check in checks|reverse %}
@@ -114,5 +143,6 @@
     <p class="mute">{% if plan.locked %}Проверки удалены. План закреплён с первой сохранённой попытки.{% else %}Проверок по этой дисциплине пока нет.{% endif %}</p>
   {% endif %}
 </section>
+{% include "_scale.html" %}
 <script>{% include "_board.js" %}</script>
 {% endblock %}

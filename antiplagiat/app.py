@@ -10,6 +10,7 @@ from decimal import Decimal
 from itertools import zip_longest
 from pathlib import Path
 from typing import Literal
+from unicodedata import normalize
 from urllib.parse import urlencode
 from fastapi import FastAPI, File, Form, UploadFile, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
@@ -197,7 +198,8 @@ async def upload(archive: list[UploadFile] = File(...),
     try:
         from_preview = bool(plan and roster_version is not None)
         if match or plan:
-            await run_in_threadpool(gradebook.match_students, result, match, plan["students"] if plan else [],
+            roster = [normalize("NFC", s) for s in plan["students"]] if plan else []
+            await run_in_threadpool(gradebook.match_students, result, match, roster,
                                     confirm_similar=from_preview)
         # Версия списка включает версию плана. Для прямой загрузки берём её до анализа.
         version = roster_version if from_preview else plan["roster_version"] if plan else None
@@ -216,7 +218,7 @@ async def preview(archive: list[UploadFile] = File(...), student_depth: int | No
     plan = requested_plan(plan_id) if plan_id is not None and not example else None
     if plan and plan_version is not None and plan_version != plan["plan_version"]:
         return {"students": [], "errors": [db.PLAN_CHANGED], "accepted": 0}
-    roster = plan["students"] if plan else []
+    roster = [normalize("NFC", s) for s in plan["students"]] if plan else []
     try:
         data, _, student_depth = await submission(archive, student_depth)
     except ValueError as exc:
@@ -404,7 +406,13 @@ def assign_lab(cid: int, lab: str = Form(..., max_length=80)):
 
 
 def plans_page(**draft):
-    return HTMLResponse(env.get_template("plans.html").render(plans=db.all_plans(), **draft),
+    plans = db.all_plans()
+    if not draft.get("editing"):
+        decisions = db.decisions()
+        for plan in plans:
+            data = plan_summary(plan, db.summary_checks(plan["id"]), decisions)
+            plan["stats"] = {key: data[key] for key in ("ready", "pending_count", "flagged")}
+    return HTMLResponse(env.get_template("plans.html").render(plans=plans, **draft),
                         status_code=400 if draft.get("error") else 200)
 
 
@@ -440,13 +448,30 @@ def dashboard(plan, **context):
     summary = plan_summary(plan, checks, db.decisions())
     return HTMLResponse(env.get_template("plan.html").render(
         plan=plan, plans=db.all_plans(), summary=summary, checks=checks,
-        empty_students=db.empty_students(plan), **context,
-    ), status_code=400 if any(context.get(k) for k in ("error", "remove_error", "plan_error")) else 200)
+        empty_students=db.empty_students(plan), defaults=db.DEFAULT_SCALE, **context,
+    ), status_code=400 if any(context.get(k) for k in ("error", "remove_error", "plan_error", "scale_error")) else 200)
 
 
 @app.get("/plans/{plan_id}", response_class=HTMLResponse)
-def show_plan(plan_id: int, added: int | None = None, removed: bool = False):
-    return dashboard(requested_plan(plan_id), added=added, removed=removed)
+def show_plan(plan_id: int, added: int | None = None, removed: bool = False,
+              tab: str = "gradebook", saved: bool = False):
+    if added is not None or removed:
+        tab = "roster"
+    return dashboard(requested_plan(plan_id), added=added, removed=removed, tab=tab, saved=saved)
+
+
+@app.post("/plans/{plan_id}/scale")
+def save_scale(plan_id: int, three: str = Form(""), four: str = Form(""),
+               five: str = Form(""), revision: str = Form("")):
+    requested_plan(plan_id)
+    try:
+        fields = (three, four, five)
+        if not all(re.fullmatch(r"[0-9]{1,3}", s) for s in fields) or not re.fullmatch(r"[0-9]{1,19}", revision):
+            raise ValueError("Укажите три целых порога от 1 до 100 %.")
+        db.set_scale(plan_id, tuple(map(int, fields)), int(revision))
+    except ValueError as exc:
+        return dashboard(requested_plan(plan_id), tab="scale", scale_error=str(exc))
+    return RedirectResponse(f"/plans/{plan_id}?tab=scale&saved=1", status_code=303)
 
 
 @app.get("/plans/{plan_id}/edit", response_class=HTMLResponse)

@@ -3,7 +3,8 @@ from __future__ import annotations
 import json, sqlite3, datetime
 from contextlib import contextmanager
 from pathlib import Path
-from .analytics import accepted
+from unicodedata import normalize
+from .analytics import accepted, DEFAULT_SCALE
 
 DB_PATH = Path(__file__).resolve().parent.parent / "antiplagiat.db"
 SQLITE_MAX_INT = 2**63 - 1
@@ -39,6 +40,12 @@ def _con():
             plan_id INTEGER PRIMARY KEY REFERENCES plans(id),
             revision INTEGER NOT NULL DEFAULT 0, locked INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS grade_scales(
+            plan_id INTEGER PRIMARY KEY REFERENCES plans(id) ON DELETE CASCADE,
+            three INTEGER NOT NULL, four INTEGER NOT NULL, five INTEGER NOT NULL,
+            revision INTEGER NOT NULL,
+            CHECK(0 < three AND three < four AND four < five AND five <= 100)
+        );
         CREATE TABLE IF NOT EXISTS roster(
             cohort TEXT NOT NULL REFERENCES cohorts(key), student TEXT NOT NULL,
             PRIMARY KEY(cohort, student)
@@ -70,7 +77,9 @@ def _roster_changed(con, cohort):
 
 def _add_students(con, cohort, students):
     # Похожие написания не склеиваем. Сопоставление подтверждает преподаватель.
-    names = list(students)
+    existing = {normalize("NFC", row[0]) for row in con.execute(
+        "SELECT student FROM roster WHERE cohort=?", (cohort,))}
+    names = {normalize("NFC", s) for s in students} - existing
     if any(not name.strip() or "\0" in name for name in names):
         raise ValueError("Проверьте имена студентов в списке группы.")
     added = con.executemany("""
@@ -128,14 +137,18 @@ def _plans(con, plan_id=None):
     rows = con.execute("""
         SELECT p.id, c.name AS cohort, p.discipline, p.labs, coalesce(v.revision, 0) AS revision,
                coalesce(pv.revision, 0) AS plan_revision, coalesce(pv.locked, 0) AS locked,
+               s.three, s.four, s.five, coalesce(s.revision, 0) AS scale_revision,
                (SELECT json_group_array(student) FROM roster WHERE cohort=p.cohort) AS students
         FROM plans p JOIN cohorts c ON c.key=p.cohort
+        LEFT JOIN grade_scales s ON s.plan_id=p.id
         LEFT JOIN roster_versions v ON v.cohort=p.cohort
         LEFT JOIN plan_versions pv ON pv.plan_id=p.id
         WHERE ? IS NULL OR p.id=?
         ORDER BY p.cohort, p.discipline_key
     """, (plan_id, plan_id))
     return [dict(id=r["id"], group=r["cohort"], discipline=r["discipline"],
+                 scale=(r["three"], r["four"], r["five"]) if r["three"] else DEFAULT_SCALE,
+                 scale_revision=r["scale_revision"],
                  plan_version=f"{r['id']}-{r['plan_revision']}", locked=bool(r["locked"]),
                  roster_version=f"{r['id']}-{r['plan_revision']}-{r['revision']}",
                  labs=json.loads(r["labs"]), students=sorted(json.loads(r["students"]), key=str.casefold))
@@ -145,6 +158,22 @@ def _plans(con, plan_id=None):
 def all_plans() -> list[dict]:
     with _con() as con:
         return _plans(con)
+
+
+def set_scale(plan_id, scale, revision):
+    if (len(scale) != 3 or any(type(n) is not int for n in scale)
+            or not 1 <= scale[0] < scale[1] < scale[2] <= 100):
+        raise ValueError("Укажите три возрастающих порога от 1 до 100 %.")
+    with _con() as con:
+        con.execute("BEGIN IMMEDIATE")
+        plan = _get_plan(con, plan_id)
+        if not plan or plan["scale_revision"] != revision:
+            raise ValueError("Шкала изменилась в другой вкладке. Проверьте обновлённые пороги.")
+        con.execute("""
+            INSERT INTO grade_scales(plan_id,three,four,five,revision) VALUES(?,?,?,?,1)
+            ON CONFLICT(plan_id) DO UPDATE SET three=excluded.three, four=excluded.four,
+                five=excluded.five, revision=revision+1
+        """, (plan_id, *scale))
 
 
 def _get_plan(con, plan_id):
@@ -255,6 +284,25 @@ def _bind_plan(con, result, roster_version):
     lab = next((item for item in plan["labs"] if item["name"] == result.get("lab")), None)
     if lab is None:
         raise ValueError("Выберите лабораторную работу из плана.")
+    # В прежней БД ключи попыток и оценок могут быть в NFD.
+    # Сохраняем исходный ключ, не меняя историю.
+    original = {}
+    for student in plan["students"]:
+        original.setdefault(normalize("NFC", student), []).append(student)
+    aliases = {}
+    for work in result["works"]:
+        name = work["student"]
+        canonical = normalize("NFC", name)
+        choices = original.get(canonical, [canonical])
+        if len(choices) > 1:
+            raise ValueError(f"В старом списке несколько одинаковых имён «{canonical}». Проверьте записи в группе.")
+        if name != choices[0]:
+            aliases[name] = choices[0]
+    if aliases:
+        result = dict(result, works=[dict(w, student=aliases.get(w["student"], w["student"]))
+                                     for w in result["works"]],
+                      pairs=[dict(p, a=aliases.get(p["a"], p["a"]), b=aliases.get(p["b"], p["b"]))
+                             for p in result["pairs"]])
     students = [work["student"] for work in result["works"]]
     if len(set(students)) != len(students):
         raise ValueError("Две работы одной загрузки нельзя отнести к одному студенту.")

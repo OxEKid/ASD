@@ -10,6 +10,7 @@ import zipfile
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import PurePosixPath, PureWindowsPath
+from unicodedata import normalize
 
 from . import text_compare
 from .tokens import IDE_FILES
@@ -126,7 +127,8 @@ def read_labels(raw):
             else:
                 a, b, label = row["student_a"], row["student_b"], row["label"]
             if a and b and label is not None:
-                out["|".join(sorted((a.strip(), b.strip())))] = label.strip() in {"1", "copy", "заимствование"}
+                key = "|".join(sorted(normalize("NFC", s.strip()) for s in (a, b)))
+                out[key] = label.strip() in {"1", "copy", "заимствование"}
     except csv.Error as exc:
         raise ValueError("разметка пропущена. Проверьте формат CSV и кавычки в полях") from exc
     return out
@@ -136,7 +138,8 @@ def _name(info):
     name = info.orig_filename
     if not info.flag_bits & 0x800:
         name = name.encode("cp437").decode("cp866")
-    name = name.replace("\\", "/")
+    # Приводим к NFC до определения папок, авторов и вложенных архивов.
+    name = normalize("NFC", name).replace("\\", "/")
     while name.startswith("./"):
         name = name[2:]
     return name
@@ -246,6 +249,7 @@ def collect_files(files):
     seen = set()
     with zipfile.ZipFile(data, "w") as archive:
         for name, raw in files:
+            name = normalize("NFC", name)
             path = PurePosixPath(name)
             if not name or path.name != name or not _safe(name) or not _safe(path.stem):
                 raise ValueError("В имени файла есть недопустимые символы. Укажите фамилию студента.")

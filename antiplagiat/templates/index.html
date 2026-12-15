@@ -4,7 +4,7 @@
 {% block body %}
 <section class="hero">
   <h1>Новая проверка</h1>
-  <button class="btn ghost" type="button" id="demo-open">Пример проверки</button>
+  <button class="demo-link" type="button" id="demo-open"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.5"/><path d="M8 6.4 14 10 8 13.6Z" fill="currentColor"/></svg>Пример проверки</button>
 </section>
 <section class="card upload-card">
   {% if error %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ error }}</p>{% endif %}
@@ -12,8 +12,12 @@
     <input type="hidden" name="example" value="true" disabled>
     <input type="hidden" name="plan_version" {% if not plan_id %}disabled{% endif %} value="{% for plan in plans if plan.id == plan_id %}{{ plan.plan_version }}{% endfor %}">
     <input type="hidden" name="roster_version" disabled>
-    <div class="form-row">
-      <label class="field">Режим или план группы
+    <div class="upload-mode" role="group" aria-label="Режим проверки">
+      <button type="button" id="quick-mode" aria-pressed="true">Быстрая проверка</button>
+      <button type="button" id="course-mode" aria-pressed="false">В ведомость</button>
+    </div>
+    <div class="form-row" id="course-fields">
+      <label class="field">Группа и дисциплина
         <select name="plan_id" aria-describedby="mode-hint">
           <option value="">Быстрая проверка без оценок</option>
           {% for plan in plans %}
@@ -30,20 +34,21 @@
         </select>
       </label>
     </div>
-    <div class="plan-links"><span id="mode-hint">Для выставления баллов БРС выберите план группы и дисциплины.</span>
-      <a href="/plans#new-plan">Создать план</a>
+    <div class="plan-links"><span id="mode-hint">Сравнить работы без выставления баллов</span>
+      <a id="make-course" href="/plans#new-plan">Создать план</a>
     </div>
     <label class="drop" id="drop">
       <input type="file" name="archive" multiple accept=".zip,.pdf,.docx,.txt,.py,.cpp,.cc,.c,.h,.hpp,.java" required aria-label="Выбрать файлы или ZIP">
       <span class="folder" aria-hidden="true"><i></i></span>
       <strong id="selection">Перетащите работы сюда</strong>
-      <small>Один ZIP или несколько файлов до 48 МиБ суммарно</small>
+      <small>Один ZIP или несколько файлов до 48 МиБ</small>
       <span class="choose" id="choose">Выбрать файлы</span>
     </label>
     <div class="help">
-      На студента — один отчёт в PDF с текстом, DOCX или TXT. Код на Python, C++ или Java можно загрузить отдельно или вместе с отчётом.
+      <span>Отчёты PDF, DOCX, TXT · Код Python, C++ и Java</span>
       <details>
         <summary>Как назвать файлы?</summary>
+        <p>Достаточно одного отчёта с выделяемым текстом на студента. Для сравнения программ добавьте исходники. Их можно проверять и без отчёта.</p>
         <p><b>Отдельные файлы.</b> Используйте имя из списка группы. Иванов_Сергей.pdf и Иванов_Сергей.py попадут в одну работу.</p>
         <p><b>ZIP с папкой на студента.</b> Назовите папку по списку группы. Например, Иванов_Сергей/отчёт.pdf и Иванов_Сергей/main.cpp.</p>
         <p><b>Пересдача.</b> Выберите прежний план и лабораторную. Загрузите полный комплект, например исправленный отчёт вместе с прежним кодом. Сверьте имя студента в предпросмотре.</p>
@@ -97,6 +102,11 @@
 </section>
 <dialog id="demo" aria-labelledby="demo-heading">
   <div class="section-heading"><h2 id="demo-heading">Пример проверки</h2><button class="btn small ghost" id="demo-close">Закрыть</button></div>
+  {% set demo = namespace(found=false) %}
+  {% for item in plans|sort(attribute='id') if not demo.found and item.group.startswith('Демо-') and item.students and item.id in checks|map(attribute='plan_id') %}
+    {% set demo.found = true %}
+    <a class="demo-course" href="/plans/{{ item.id }}">Посмотреть готовую ведомость →<small>{{ item.group }} · {{ item.discipline }}</small></a>
+  {% endfor %}
   <p>Пример откроется в быстрой проверке без записи в ведомость. Для показа БРС скачайте ZIP и загрузите его вручную в отдельную учебную группу.</p>
   <div class="demo-choice">
     <button data-demo="/demo/reports" data-name="demo_reports.zip" data-lab="Тексты">Попробовать на отчётах →</button>
@@ -138,6 +148,7 @@
     </article>
     {% endfor %}
     <p class="empty" id="no-results" hidden>По вашему запросу проверок нет.</p>
+    {% if checks|length > 4 %}<button type="button" id="more-checks" aria-expanded="false">Показать все проверки · {{ checks|length }}</button>{% endif %}
   </div>
   {% else %}<p class="mute">Здесь появятся результаты первой проверки.</p>{% endif %}
 </section>

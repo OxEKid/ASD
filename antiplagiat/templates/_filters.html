@@ -1,19 +1,20 @@
   <div class="book-tools">
     <div class="book-heading">
-      <h2>Ведомость БРС</h2>
+      <h2>Студенты</h2>
       <output id="found" aria-live="polite">Показано {{ summary.rows|length }} из {{ summary.rows|length }}</output>
     </div>
     {% if summary.rows %}
     <div class="search-tools">
       <label class="sr-only" for="find-student">Найти студента</label>
       <input id="find-student" type="search" placeholder="Найти студента" autocomplete="off">
-      <button type="button" class="reset-filter" data-reset>Сбросить</button>
+      <button type="button" class="reset-filter" data-reset hidden>Сбросить</button>
+      <button type="button" id="details-toggle" aria-pressed="false">Подробнее</button>
     </div>
     {% endif %}
   </div>
   {% if summary.rows %}
   <div class="filters">
-    <div class="filter-options" role="group" aria-label="Отбор студентов">
+    <div class="filter-options" role="group" aria-label="Отбор студентов" hidden>
       {% for key, label in [('all', 'Все'), ('review', 'На проверку'), ('missing', 'Нужно досдать'), ('matches','Есть совпадения'), ('complete','Все работы зачтены')] %}
       <button type="button" data-filter="{{ key }}" aria-pressed="{{ 'true' if key == 'all' else 'false' }}">{{ label }}</button>
       {% endfor %}

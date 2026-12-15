@@ -1,9 +1,5 @@
 /* Ведомость. Сводка остаётся общей при любом отборе строк. */
-body:has(.gradebook) {
-  --bg:#f4f6fa; --ink:#192a43; --mute:#56667c; --acc:#155ab7;
-  --line:#dfe5ec; --surface:#f5f7fb; --soft:#eaf2ff;
-}
-body:has(.gradebook) .topbar { max-width:1500px; min-height:60px }
+body:has(.gradebook) .topbar, main:has(.gradebook) { max-width:1376px }
 main:has(.gradebook) { padding-top:18px }
 main:has(.gradebook) .card {
   padding:18px 20px; border:1px solid var(--line); border-radius:16px; box-shadow:0 2px 4px #24365704;
@@ -37,26 +33,6 @@ main:has(.gradebook) h2 { font-size:19px; line-height:1.3; letter-spacing:-.02em
 }
 .upload-menu nav a { padding:9px; font-size:14px; color:var(--ink); border-radius:8px }
 .upload-menu nav a:hover { background:var(--soft) }
-.totals,.overview { display:grid; gap:14px; margin-bottom:16px }
-.totals { grid-template-columns:repeat(4,minmax(0,1fr)) }
-.total {
-  display:grid; grid-template-columns:max-content minmax(0,1fr); gap:3px 8px; align-items:baseline;
-  background:var(--card); padding:14px 18px; border:1px solid var(--line); border-radius:14px;
-  position:relative; font-size:14px; line-height:1.28; color:var(--ink); font-weight:550;
-}
-.total:after { content:"↘"; position:absolute; right:14px; top:10px; color:var(--mute); font-size:18px }
-.total:hover { border-color:#99b3d2; text-decoration:none; box-shadow:0 3px 8px #18315208 }
-.total:hover:after { color:var(--acc) }
-.total span:first-child { grid-column:1/-1; padding-right:20px }
-.total strong { font-size:29px; font-weight:650; letter-spacing:-.035em }
-.total span:last-child,.total small { color:var(--mute); font-size:13px; font-weight:400; letter-spacing:0 }
-.total small { font-size:18px }
-.total.done strong { color:#087558 }
-.total.review strong { color:#1658b3 }
-.total.missing strong { color:#955312 }
-.total.matches strong { color:#7345a0 }
-.overview { grid-template-columns:minmax(0, 1.9fr) minmax(305px, 1fr) }
-.overview .section-heading { margin:0 0 11px; gap:6px; font-size:14px }
 .progress-head,.progress-row {
   display:grid; align-items:center; justify-items:stretch; gap:7px;
   grid-template-columns:minmax(66px,1.62fr) repeat(5,minmax(0,1fr)) minmax(76px,1.05fr);
@@ -144,18 +120,11 @@ main:has(.gradebook) h2 { font-size:19px; line-height:1.3; letter-spacing:-.02em
 #roster summary { margin:0 }
 #history .check-list { margin-bottom:0 }
 @media(max-width:1100px) {
-  .overview { grid-template-columns:minmax(0,1fr) }
   .match-list { max-height:202px }
   .plan-toolbar .actions { gap:10px }
 }
 @media(max-width:840px) {
-  .totals { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
-  .plan-select { flex-basis:100% }
-  .total { padding:12px }
-  .total:after { right:8px; top:6px }
-  .total span:last-child { grid-column:1/-1 }
-  .total span:first-child { font-size:13px }
-  .total strong { font-size:25px }
+  .plan-select { flex-basis:240px }
 }
 @media(max-width:720px) {
   .progress-head { display:none }
@@ -179,12 +148,174 @@ main:has(.gradebook) h2 { font-size:19px; line-height:1.3; letter-spacing:-.02em
 }
 @media(max-width:620px) {
   .gradebook .compact tr { padding-top:0; border-top:0 }
-  .gradebook .compact td:first-child {
-    position:sticky; top:0; z-index:2; background:#edf2f9; padding:10px; margin:0 0 4px; border-radius:6px;
-  }
+
   .gradebook .compact td { padding:8px 4px }
   .gradebook .compact td.selected-lab { padding-left:10px }
   .gradebook .compact .lab-cell>div { text-align:right; max-width:100% }
   .gradebook .compact .lab-cell[data-label]:before { text-align:left; overflow-wrap:anywhere }
   .gradebook .scroll { overflow:visible; scroll-padding:0 }
+}
+/* Основные разделы. Видим только открытый раздел. */
+.board-tabs {
+  display:flex; gap:clamp(16px,2.4vw,36px); margin-bottom:18px;
+  border-bottom:1px solid #dcdce1; font-size:14px; letter-spacing:-.012em;
+}
+.board-tabs a { color:#606269; font-weight:500; padding:10px 0 12px; position:relative }
+.board-tabs a:hover,.board-tabs a[aria-current] { color:var(--ink); text-decoration:none }
+.board-tabs a[aria-current] { font-weight:600 }
+.board-tabs a[aria-current]:after { content:""; position:absolute; inset:auto 0 -1px; height:2px; background:var(--ink) }
+.board-tabs span { display:inline-block; margin-left:3px; font-size:12px; color:var(--mute) }
+.edit-plan { padding:7px 12px; border-radius:9px; background:#e9eaee; color:#36383f }
+.edit-plan:hover { background:#dedfe5; text-decoration:none }
+.plan-title .upload-menu nav { text-align:left }
+[data-panel].card { margin-top:0 }
+[data-panel]:focus:not(:focus-visible) { outline:none }
+[data-panel] .section-heading { margin:0 0 15px }
+.progress-list,.match-list { max-height:62vh }
+.match-list .match { padding:14px 8px; font-size:15px }
+.totals {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; background:white;
+  border-radius:18px; padding:8px; margin-bottom:16px; box-shadow:0 1px 3px #0000000a;
+}
+.total {
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:baseline; gap:1px 8px;
+  position:relative; border-radius:12px; padding:9px 18px; color:var(--ink);
+  font-size:13px; font-variant-numeric:tabular-nums; line-height:1.28;
+}
+.total+.total:before { content:""; position:absolute; left:-1px; top:12px; bottom:12px; width:1px; background:#e8e8ed }
+.total span:first-child { grid-column:1/-1; color:#54555a; font-weight:500 }
+.total strong { font-size:27px; font-weight:620; letter-spacing:-.04em }
+.total small { font-size:18px; color:var(--mute); letter-spacing:-.02em; font-weight:500 }
+.total span:last-child { color:var(--mute); font-size:12px }
+.total:hover,.total.active { background:#f3f6fb; text-decoration:none }
+.total.active { background:#eaf3ff }
+.total.done strong {color:#12734a}
+.total.review strong {color:var(--acc)}
+.total.missing strong {color:#a65500}
+.total.matches strong {color:#7643a9}
+.plan-title .btn, #details-toggle { border-radius:100px }
+#details-toggle { padding:7px 13px; background:#eff0f3; color:var(--ink); font-size:13px }
+#details-toggle[aria-pressed=true] { background:var(--soft); color:var(--acc) }
+.search-tools input { background:#f5f5f7; border-color:transparent; padding:7px 12px }
+.filter-options { padding:3px; gap:2px; background:#f1f1f4; border-radius:10px }
+.filter-options button { border:none; color:var(--mute); padding:5px 12px; font-size:13px }
+.filter-options button[aria-pressed=true] { color:var(--ink); background:white; box-shadow:0 1px 4px #0001 }
+.grade { display:inline-block; padding:4px 9px; border-radius:9px; font-size:12px; font-weight:550; white-space:nowrap }
+.grade:hover { box-shadow:0 0 0 2px #0071e333 }
+.gradebook:not(.expanded) td[data-label="Баллы"]:has(.brief-status)>strong {display:none}
+#grade-reason {text-align:left;overflow-wrap:anywhere; font-size:15px}
+#grade-reason p {margin:14px 0}
+#grade-reason .actions {justify-content:space-between;margin-top:22px}
+#reason-tasks>* {display:block;text-align:left;width:100%;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.grade.ready { font-size:15px; color:#106241; background:#e5f6ef; font-weight:650; min-width:30px; text-align:center }
+[data-grade="2"] .grade {color:#9e262f;background:#ffebed}
+[data-grade="3"] .grade {color:#815100;background:#fff3dd}
+[data-grade="4"] .grade {color:#075eae;background:#e8f3ff}
+[data-grade="Проверить"] .grade {color:#1261bf;background:#ecf4ff}
+[data-grade="Досдать"] .grade {color:#89520d;background:#fff5e3}
+.gradebook .compact td {vertical-align:middle}
+.gradebook td[data-label="Зачтено"] .badge { background:none; padding:0; color:var(--mute); font-weight:400 }
+.gradebook .compact th {background:#f8f8fa;color:#5a5c62}
+.gradebook .compact td,.gradebook .compact th { border-color:#ededf0 }
+.gradebook .compact tr:hover td { background:#fafbfc }
+.gradebook:not(.expanded) .compact tr > :nth-last-child(-n+2),.gradebook:not(.expanded) .full-status,
+.gradebook.expanded .brief-status,.reveal-row { display:none }
+.gradebook .compact td:first-child { border-right:0 }
+.gradebook .compact .lab-cell details { margin-top:1px }
+.gradebook .compact .lab-cell summary { font-size:11px; font-weight:500; margin:2px 0 0 }
+.gradebook .compact .lab-cell[data-status="passed"]>div>a { color:#176944; font-weight:550 }
+.gradebook .lab-cell[data-status="absent"] .mute { color:#71737c }
+.gradebook .compact td.selected-lab { background:#f0f7ff }
+.stack-percent {display:none}
+@media(min-width:621px) and (max-width:1340px) {
+  .gradebook:not(.expanded) .compact tr>:nth-child(4) {display:none}
+  .gradebook:not(.expanded) .stack-percent {display:block; white-space:nowrap; color:var(--mute);font-size:12px}
+}
+@media(min-width:621px) {
+  .gradebook:not(.expanded) .compact td,.gradebook:not(.expanded) .compact th { padding:10px 6px; min-width:56px }
+  .gradebook:not(.expanded) .compact .lab-cell { font-size:12px; min-width:73px; text-align:center; padding-inline:4px }
+  .gradebook:not(.expanded) .lab-cell .brief-status { white-space:nowrap; letter-spacing:-.12px }
+  .gradebook:not(.expanded) .compact th:nth-child(4) { min-width:72px }
+  .gradebook:not(.expanded) .compact td[data-label="Процент"] { white-space:nowrap }
+  .gradebook:not(.expanded) .compact .lab-cell details[open] { min-width:98px }
+  .gradebook:not(.expanded) .compact tr>:first-child { padding-left:10px; min-width:122px }
+  .gradebook:not(.expanded) .compact th:first-child { border-radius:9px 0 0 9px; border-right:0 }
+  .gradebook:not(.expanded) .compact td[data-label="Зачтено"] { min-width:88px }
+  .gradebook:not(.expanded) .compact .rec-head { min-width:105px }
+  .gradebook:not(.expanded) td:nth-child(3) { white-space:normal }
+  .gradebook:not(.expanded) .compact .lab-cell strong { font-size:13px; font-weight:500 }
+}
+.roster-list { list-style:none; padding:0; margin:12px 0 20px; display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(193px,100%),1fr)); gap:6px; max-height:40vh; overflow:auto }
+.roster-list a { display:block; font-size:14px; background:var(--surface); padding:10px 14px; color:var(--ink); border-radius:10px }
+.roster-list a:hover { background:var(--soft); color:var(--acc); text-decoration:none }
+.distribution { display:grid; gap:12px; max-width:680px; margin:22px 0 14px }
+.distribution>div { display:grid; grid-template-columns:32px 86px minmax(0,1fr) 40px; align-items:center; gap:12px }
+.distribution strong { border-radius:8px; padding:4px; background:var(--surface); text-align:center }
+.distribution span,.scale-panel p {color:var(--mute); font-size:14px}
+.bar { height:9px; background:#f0f0f4; border-radius:8px; overflow:hidden }
+.bar i { display:block;height:100%;background:#1671d8; border-radius:8px }
+.scale-form { border-top:1px solid var(--line); padding-top:20px; margin-top:24px!important }
+.scale-layout {margin-top:14px}
+@media(min-width:960px) {
+  .scale-layout {display:grid;grid-template-columns:1.2fr 1fr;gap:32px}
+  .scale-layout .scale-form {border:0;border-left:1px solid var(--line);padding:0 0 0 32px;margin:0!important}
+  .scale-layout .scale-form h3 {margin-top:0}
+  .scale-layout p {margin-top:0}
+}
+.scale-fields {display:flex; gap:16px; margin:16px 0}
+.scale-fields span {display:flex;gap:6px;align-items:center;color:var(--mute)}
+.scale-fields input {max-width:92px}
+.scale-panel .success { padding:10px 14px;border-radius:10px;background:var(--lob);color:var(--lo) }
+.to-students {display:inline-block;margin-top:18px}
+.filters:has(.filter-options[hidden]):has(.scope[hidden]) {display:none}
+.total:after {content:"›";position:absolute;right:13px;top:50%;transform:translateY(-56%);font-size:20px;color:#a6a8ad;font-weight:400}
+.total:hover:after {color:var(--acc)}
+.total {padding-right:32px}
+@media(max-width:820px) {
+  .board-tabs { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; font-size:13px;
+    background:#e9e9ee; border-radius:13px; padding:4px; border:none; text-align:center }
+  .board-tabs a { padding:8px 2px; border-radius:10px; display:flex; align-items:center; justify-content:center }
+  .board-tabs a[aria-current] {background:white; box-shadow:0 1px 4px #0001}
+  .board-tabs a[aria-current]:after {display:none}
+  .totals { grid-template-columns:1fr 1fr; gap:2px; padding:5px }
+  .total {padding:8px 11px}
+  .total strong {font-size:23px}
+  .total small {font-size:15px}
+  .total+.total:before {display:none}
+  .total span:last-child {font-size:11px}
+  .plan-select {flex-basis:240px}
+}
+@media(max-width:620px) {
+  main:has(.gradebook) {padding-top:12px}
+  .picker {flex-basis:115px}
+  .plan-toolbar,.plan-title {gap:8px;margin-bottom:12px}
+  .plan-toolbar .actions:empty {display:none}
+  .plan-select {gap:7px}
+  .plan-select>a {font-size:12px}
+  .plan-select select {font-size:13px}
+  .plan-title h1 {font-size:25px}
+  .plan-title p {font-size:12px}
+  .plan-title .actions {flex-wrap:nowrap}
+  .plan-title .btn {padding:8px 10px; min-height:36px;font-size:12px}
+  .board-tabs,.totals {margin-bottom:10px}
+  .board-tabs a {font-size:12px}
+  main:has(.gradebook) .card {padding:14px 12px}
+  .filter-options {padding:0;background:transparent;gap:4px}
+  .filter-options button {padding:6px 9px;background:var(--surface);border-radius:8px;font-size:12px}
+  .filter-options button[aria-pressed=true] {background:var(--soft);color:var(--acc);box-shadow:none}
+  .search-tools { gap:6px }
+  .search-tools input {max-width:none; font-size:16px}
+  .search-tools [data-reset] {font-size:12px}
+  .gradebook .compact td:first-child {position:static;background:#f6f7fa;border-radius:9px;display:flex;
+    justify-content:space-between;align-items:center;gap:5px;padding:9px 10px}
+  .gradebook:not(.expanded) .reveal-row {display:inline-block;flex:none;font-size:13px;padding:5px}
+  .gradebook:not(.expanded) tr:not(.opened) td.lab-cell:not(.selected-lab),
+  .gradebook:not(.expanded) tr:not(.opened) td[data-label="Процент"],
+  .gradebook:not(.expanded) tr:not(.opened) td[data-label="Зачтено"] {display:none}
+  .gradebook .compact td {padding:5px 6px}
+  .gradebook .compact td:nth-child(3) {min-width:0}
+  .scale-fields {gap:10px}
+  .scale-fields input[type=number] {padding-inline:6px}
+  .distribution>div {grid-template-columns:30px 72px minmax(0,1fr) 28px;gap:8px}
 }

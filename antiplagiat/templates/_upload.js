@@ -10,6 +10,9 @@ const demo = get("demo");
 const choices = get("choices");
 const materials = get("materials");
 const quickHint = get("mode-hint").textContent;
+let course = Boolean(fields.plan_id.value);
+const quick = get("quick-mode");
+const graded = get("course-mode");
 let pendingPreview;
 let request;
 let demoRequest;
@@ -31,6 +34,13 @@ function listItem(list, text) {
 
 function updatePlan() {
   const plan = fields.plan_id.selectedOptions[0];
+  get("course-fields").hidden = !course;
+  get("make-course").hidden = !course;
+  fields.plan_id.required = course;
+  fields.plan_id.options[0].text = "Выберите ведомость";
+  quick.setAttribute("aria-pressed", String(!course));
+  graded.setAttribute("aria-pressed", String(course));
+  graded.disabled = fields.plan_id.disabled;
   fields.plan_version.value = plan.dataset.version || "";
   fields.plan_version.disabled = !plan.value;
   const previous = fields.lab.value;
@@ -41,12 +51,23 @@ function updatePlan() {
   }
   if (fields.lab.dataset.plan === plan.value) fields.lab.value = previous;
   fields.lab.dataset.plan = plan.value;
-  get("mode-hint").textContent = plan.value ?
-    "Работы попадут в ведомость. Баллы выставляет преподаватель." : quickHint;
+  get("mode-hint").textContent = !course ? quickHint : plan.value ?
+    "Результат сохранится в выбранной ведомости" : "Выберите группу и дисциплину или создайте план";
 }
 fields.lab.dataset.plan = fields.plan_id.value;
 updatePlan();
+function changeMode(value) {
+  if (value === course) return;
+  course = value;
+  if (!course) fields.plan_id.value = "";
+  updatePlan();
+  reviewFiles(false);
+  if (course) fields.plan_id.focus();
+}
+quick.addEventListener("click", () => changeMode(false));
+graded.addEventListener("click", () => changeMode(true));
 fields.plan_id.addEventListener("change", () => {
+  course = true;
   updatePlan();
   reviewFiles(false);
 });
@@ -266,7 +287,10 @@ function reviewFiles(resetDepth, keepNameMode = false, confirming = false) {
 function setExample(active) {
   fields.example.disabled = !active;
   fields.plan_id.disabled = active;
-  if (active) fields.plan_id.value = "";
+  if (active) {
+    fields.plan_id.value = "";
+    course = false;
+  }
   updatePlan();
   if (active) get("mode-hint").textContent =
     "Пример сохранится в истории без записи в ведомость. Чтобы выбрать план, замените файлы.";
@@ -322,6 +346,9 @@ form.addEventListener("submit", async event => {
 });
 window.addEventListener("pageshow", () => {
   sending(false);
+  if (fields.plan_id.value) course = true;
+  updatePlan();
+  if (!fields.example.disabled) get("mode-hint").textContent = "Учебный пример сохранится в истории без записи в ведомость.";
   if (picker.files.length) reviewFiles(false);
 });
 
@@ -358,12 +385,26 @@ for (const button of demo.querySelectorAll("[data-demo]")) {
     }
   });
 }
-get("history-search")?.addEventListener("input", event => {
-  const query = event.target.value.trim().toLowerCase();
+const more = get("more-checks");
+const historySearch = get("history-search");
+function filterHistory() {
+  const query = historySearch.value.normalize("NFC").trim().toLowerCase();
+  const expanded = more?.getAttribute("aria-expanded") === "true";
   let count = 0;
   for (const row of document.querySelectorAll(".history-row")) {
-    row.hidden = !row.textContent.toLowerCase().includes(query);
+    row.hidden = !row.textContent.normalize("NFC").toLowerCase().includes(query)
+      || (!query && !expanded && count >= 4);
     if (!row.hidden) count++;
   }
   get("no-results").hidden = count > 0;
+  if (more) more.hidden = Boolean(query);
+}
+historySearch?.addEventListener("input", filterHistory);
+if (historySearch) filterHistory();
+more?.addEventListener("click", () => {
+  const open = more.getAttribute("aria-expanded") !== "true";
+  more.setAttribute("aria-expanded", String(open));
+  more.textContent = open ? "Свернуть" : "Показать все проверки · " + document.querySelectorAll(".history-row").length;
+  filterHistory();
+  if (!open) historySearch.scrollIntoView({block:"center"});
 });
