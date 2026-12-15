@@ -1,0 +1,176 @@
+{% macro pair_block(v, live=false) %}{% set p = v.p %}
+{% set has_code = v.fa or v.fb %}
+{% set has_report = v.reports|selectattr("report")|list %}
+{% set compared = p.code_total is not none or p.text is not none %}
+{% set behavior = p.details.behavior %}
+{% if compared %}
+<div class="grid">
+{% if has_code %}
+  <div class="card stat"><div class="n"><span class="badge {{ 'na' if p.code_total is none else 'hi' if p.details.code_threshold is defined and p.code_total >= p.details.code_threshold else 'lo' }}">{{ p.code_total|pct }}</span></div><div class="l">Итог по коду</div></div>
+  {% if p.code_total is not none %}
+  <div class="card stat"><div class="n"><span{% if p.code is none %} class="badge na"{% endif %}>{{ p.code|pct }}</span></div><div class="l">Токены кода</div></div>
+  <div class="card stat"><div class="n"><span{% if p.ast is none %} class="badge na"{% endif %}>{{ p.ast|pct }}</span></div><div class="l">Структура AST</div></div>
+  {% if p.details.operations %}<div class="card stat"><div class="n">{{ p.details.operations.similarity|pct }}</div><div class="l">Операции Python</div></div>{% endif %}
+  {% if behavior %}<div class="card stat"><div class="n">{{ behavior.similarity|pct }}</div><div class="l">Поведение</div></div>{% endif %}
+  {% endif %}
+{% endif %}
+  {% if has_report or not has_code %}<div class="card stat"><div class="n"><span class="badge {{ 'na' if p.text is none else 'hi' if p.details.text_threshold is defined and p.text >= p.details.text_threshold else 'lo' }}">{{ p.text|pct }}</span></div><div class="l">Сходство отчётов</div></div>{% endif %}
+  <div class="card stat"><div class="n">{{ "Да" if p.flag else "Нет" }}</div><div class="l">Нужен разбор</div></div>
+</div>
+{% endif %}
+<section class="card section evidence"><h2>{{ "Материалы пары" if compared else "Нет сравнения" }}</h2>
+{% if has_code and p.code_total is none %}
+  {% if not v.fa or not v.fb %}<p>Исходники приняты только у «{{ v.a if v.fa else v.b }}».</p>
+  {% elif v.reports|selectattr("tokens", "equalto", 0)|list %}<p>В одной или обеих работах нет токенов кода. Пустые строки и комментарии не учитываются.</p>
+  {% else %}<p>Код не удалось сопоставить ни по токенам, ни по структуре.</p>{% endif %}
+{% endif %}
+{% if has_report and p.text is none %}
+  {% if has_report|length == 1 %}<p>Текст отчёта доступен только у «{{ has_report[0].student }}».</p>
+  {% else %}<p>В одном или обоих отчётах недостаточно текста для сравнения.</p>{% endif %}
+{% endif %}
+{% if not has_code and not has_report %}<p>Для сравнения нужны принятые исходники или текстовые отчёты.</p>{% endif %}
+{% if v.group or v.lab %}<p>{{ "Группа " ~ v.group if v.group else "" }}{% if v.discipline %} · {{ v.discipline }}{% endif %}{% if v.group and v.lab %} · {% endif %}{{ v.lab or "" }}</p>{% endif %}
+<div class="source-grid">{% for w in v.reports %}<div><b>{{ w.student }}</b>
+<div>{{ w.report or w.report_status|default("Отчёт отсутствует") }}</div>
+{% if w.files %}<div class="mute">Код · {{ w.files|map(attribute="path")|join(", ") }}</div>{% endif %}
+<small>{{ w.upload.name or "Архив сдачи" }}{% if w.upload.id %} · загрузка №{{ w.upload.id }}{% endif %}</small></div>{% endfor %}</div>
+</section>
+{% if behavior %}
+<section class="card section evidence behavior">
+  <h2>Проверка поведения</h2>
+  <p>{% if behavior.static < p.details.code_threshold <= behavior.similarity %}<strong>Пара попала на разбор благодаря совпадению поведения.</strong> {% endif %}Из {{ behavior.attempted }} входов для сравнения подошло {{ behavior.matched }}. Ответы на них совпали. В {{ behavior.supported }} случаях совпали и значения как минимум двух видов промежуточных действий.</p>
+  <p><b>{{ behavior.supported }} из {{ behavior.matched }} · {{ behavior.similarity|pct }}</b> по поведению. Оценка по исходному коду — <b>{{ behavior.static|pct }}</b>.</p>
+  {% if p.details.probe_functions %}<p>Сравнили {% for fn in p.details.probe_functions %}<code>{{ fn.name }}</code> (строка {{ fn.line }}){% if not loop.last %} и {% endif %}{% endfor %}. Для каждого действия сверили значения в порядке вычисления.</p>{% endif %}
+  <div class="scroll"><table class="compact"><thead><tr><th>Общее действие</th><th>{{ v.a }}</th><th>{{ v.b }}</th><th>Примеров</th></tr></thead><tbody>
+  {% for action in behavior.shared %}
+    <tr><td data-label="Действие">{{ action.name }}</td><td data-label="{{ v.a }}">Строка {{ action.a }}</td><td data-label="{{ v.b }}">Строка {{ action.b }}</td><td data-label="Примеров">{{ action.count }}</td></tr>
+  {% endfor %}
+  </tbody></table></div>
+  {% if behavior.walkthrough %}
+  {% set steps = behavior.walkthrough %}
+  <div class="walkthrough">
+    <b>Обе функции на примере <code>{{ steps.inputs }}</code> получили <code>{{ steps.result }}</code></b>
+    {% for op, values in steps.rows %}<div><span>{{ op|capitalize }}</span><code>{{ values }}</code></div>{% endfor %}
+    <small>Действия сгруппированы по виду. При сложении и умножении меньший операнд показан первым.</small>
+  </div>
+  {% endif %}
+  {% if behavior.examples %}
+  <details class="section"><summary>Показать входные данные и ответы</summary>
+    <div class="scroll"><table class="compact"><thead><tr><th>Аргументы функции</th><th>Общий результат модели</th></tr></thead><tbody>
+    {% for inp, out in behavior.examples %}<tr><td data-label="Аргументы"><code>{{ inp }}</code></td><td data-label="Результат"><code>{{ out }}</code></td></tr>{% endfor %}
+    </tbody></table></div>
+  </details>
+  {% endif %}
+  <p class="mute">Модель разбирает ограниченный набор операций {{ behavior.languages|default(["Python"])|join(" и ") }} на искусственных входах. Исходники не запускаются. Неподходящие входы исключены из процента. Одинаковые ответы возможны у независимых решений, особенно у коротких задач. Сверьте строки и ход решения.</p>
+</section>
+{% elif p.details.probe_info %}
+{% set probe = p.details.probe_info %}
+<section class="card section evidence counterexample">
+  <h2>{% if probe.partial %}Вход подходит только одной функции{% else %}Где поведение различается{% endif %}</h2>
+  <p>На {{ probe.equal }} из {{ probe.comparable }} общих входов ответы совпали. Проверка поведения не повысила оценку.</p>
+  <p>Аргументы <code>{{ probe.inputs }}</code></p>
+  <div class="source-grid"><div><b>{{ v.a }}</b><p><code>{{ probe.left }}</code></p></div>
+    <div><b>{{ v.b }}</b><p><code>{{ probe.right }}</code></p></div></div>
+  <p class="mute">Это расчёт по дереву кода без запуска программ. {% if probe.partial %}Для одной функции модель не получила сопоставимого ответа. Проверьте, допустим ли такой вход по условию задания.{% else %}Проверьте, какое поведение требуется по условию задания.{% endif %}</p>
+</section>
+{% endif %}
+{% if compared %}
+<section class="card section evidence"><h2>Как получился процент</h2>
+{% if p.text is not none %}
+{% set counts = p.details.report_counts %}
+{% if counts %}<p>Длина шингла в словах — {{ counts.size }}. Уникальных шинглов в работе «{{ v.a }}» — <b>{{ counts.left }}</b>, в работе «{{ v.b }}» — <b>{{ counts.right }}</b>. Общих — <b>{{ counts.shared }}</b>.</p>
+<p><b>{{ counts.shared }} / {{ [counts.left, counts.right]|min }} × 100 ≈ {{ p.text|pct }}</b> · доля общих шинглов от меньшего набора. Порог отчётов {{ p.details.text_threshold|threshold_pct }} {{ "достигнут" if p.text >= p.details.text_threshold else "не достигнут" }}.</p>
+<p>Совпадения охватывают {{ (counts.shared / counts.left)|pct(0) }} шинглов первой работы и {{ (counts.shared / counts.right)|pct(0) }} шинглов второй.</p>
+<p class="mute">{% if counts.lemmatized %}Русские слова приведены к начальной форме. {% endif %}Процент показывает сходство двух загруженных работ. Поиск по интернету в расчёт не входит.</p>
+{% else %}<p>В этой сохранённой проверке числитель и знаменатель не записаны. Для подробного расчёта загрузите исходный ZIP повторно.</p>{% endif %}
+{% endif %}
+{% if p.code_total is not none %}
+{% set tc = p.details.token_counts %}
+{% if tc and p.code is not none %}<p><b>Код по токенам · {{ p.code|pct }}</b>. Общих отпечатков — {{ tc.shared }}. Процент рассчитывается по формуле 2 × {{ tc.shared }} / ({{ tc.left }} + {{ tc.right }}) × 100.</p>{% endif %}
+{% if p.details.ast_directional %}<p><b>Структура кода · {{ p.ast|pct }}</b>. Функции сравниваются в обоих направлениях с учётом их размера. Из оценок {{ p.details.ast_directional[0]|pct }} и {{ p.details.ast_directional[1]|pct }} берётся меньшая.</p>{% endif %}
+{% set ops = p.details.operations %}
+{% if ops %}
+<p><b>Операции Python · {{ ops.similarity|pct }}</b>. Из абстрактного синтаксического дерева (AST) извлекаются вычисления, условия и вызовы. Уникальных операций в работах — {{ ops.left }} и {{ ops.right }}. Полных совпадений — {{ ops.shared }}, с изменёнными значениями того же типа — {{ ops.partial }}.</p>
+<p>Полное совпадение даёт два балла, частичное — один. Сходство операций равно (2 × {{ ops.shared }} + {{ ops.partial }}) / ({{ ops.left }} + {{ ops.right }}) × 100 %.</p>
+{% if ops.examples %}
+<details><summary>Общие операции и строки кода</summary>
+<p class="mute">Знак «_» обозначает переменное выражение.{% if ops.partial %} Знак «↔» разделяет два варианта с разными значениями.{% endif %} Указано первое вхождение в каждом решении{% if ops.shared + ops.partial > ops.examples|length %}. Показаны первые восемь примеров{% endif %}.</p>
+<div class="scroll"><table class="compact"><thead><tr><th>Операция</th><th>{{ v.a }}</th><th>{{ v.b }}</th></tr></thead><tbody>
+{% for op in ops.examples %}<tr><td><code>{{ op.name }}</code></td><td data-label="{{ v.a }}">{{ op.a[0] }} · строка {{ op.a[1] }}</td><td data-label="{{ v.b }}">{{ op.b[0] }} · строка {{ op.b[1] }}</td></tr>{% endfor %}
+</tbody></table></div></details>
+{% endif %}
+<p>Из оценок по токенам и структуре выбрана большая — {{ ops.base|pct }}.
+{% if ops.shared >= 2 %}Полностью совпали несколько операций. Оценка по исходному коду равна среднему геометрическому этой оценки и сходства операций, то есть квадратному корню из их произведения.
+{% else %}Полностью совпало меньше двух операций. Для осторожной оценки берётся меньшее из двух значений — базовой оценки и сходства операций.
+{% endif %}</p>
+{% endif %}
+<p><b>Итог по коду — {{ p.code_total|pct }}.</b>{% if behavior %} Взята большая оценка из двух — по исходному коду ({{ behavior.static|pct }}) и по поведению ({{ behavior.similarity|pct }}).{% elif not ops %} Используется наибольшая из доступных оценок по токенам и структуре.{% endif %}{% if p.details.code_threshold is defined %} Порог кода — {{ p.details.code_threshold|threshold_pct }}.{% endif %}</p>
+{% endif %}
+</section>
+{% endif %}
+{% if p.code_total is not none and p.code is none %}<p class="mute">У одной или обеих работ нет отпечатков токенов для сравнения.</p>{% endif %}
+{% if v.fa and v.fb and p.ast is none %}
+{% if p.code_total is not none %}<p class="mute">Для сравнения по структуре AST нужны подходящие функции или блоки в обеих работах.</p>{% endif %}
+{% for work in v.reports %}{% if work.ast_unavailable %}<p class="mute">Для {{ work.student }} недоступен анализатор {{ work.ast_unavailable|join(", ") }}.</p>{% endif %}{% endfor %}
+{% endif %}
+{% if p.details.functions %}<h2>Похожие функции (AST)</h2>
+<div class="scroll"><table class="compact"><thead><tr><th>{{ v.a }}</th><th>{{ v.b }}</th><th class="num">Сходство</th></tr></thead><tbody>
+{% for f in p.details.functions %}<tr><td data-label="{{ v.a }}"><code>{{ f.a }}</code> <span class="mute">{{ f.a_file }}:{{ f.a_lines[0] }}</span></td>
+<td data-label="{{ v.b }}"><code>{{ f.b }}</code> <span class="mute">{{ f.b_file }}:{{ f.b_lines[0] }}</span></td><td data-label="Сходство" class="num"><span class="badge {{ f.ratio|level }}">{{ f.ratio|pct }}</span></td></tr>{% endfor %}
+</tbody>
+</table></div>{% endif %}
+{% if has_report %}<section{% if live %} id="report-text"{% endif %}>
+{% if p.text is not none %}
+<h2>Общие фрагменты отчётов</h2>
+{% for f in p.details.fragments %}<div class="frag">{{ f }}</div>{% else %}<p class="mute">Нет общих фрагментов длиной от шести слов.</p>{% endfor %}
+{% else %}<h2>Тексты отчётов</h2>{% endif %}
+{% if v.reports %}
+<div class="code">{% for work in v.reports %}
+<details class="file" {% if p.text is not none %}open{% endif %}><summary class="fh">{{ work.student }} · {{ work.report or work.report_status|default("Отчёт отсутствует") }}</summary>
+{% for preview in work.previews %}
+{% if not loop.first %}<p class="mute">Фрагмент далее по тексту</p>{% endif %}
+<pre class="report-preview">{% for part in preview -%}
+  {%- if part.new_quote -%}
+    <span class="quote-tag">{{ "Возможная цитата · рядом ссылка" if part.citation == "cited" else "Возможная цитата · в кавычках" }}</span>
+  {%- endif -%}
+  {%- if part.match -%}<mark{% if part.citation %} class="quoted"{% endif %}>{%- endif -%}
+  {%- if part.symbol -%}
+    <abbr class="unusual" title="{{ 'Невидимый символ' if part.symbol == 'invisible' else 'Латинская буква в русском слове' }} · {{ part.point }}">{{ '⟦' ~ part.point ~ '⟧' if part.symbol == 'invisible' else part.text }}</abbr>
+  {%- else -%}{{ part.text }}{%- endif -%}
+  {%- if part.match %}</mark>{% endif -%}
+{%- endfor %}</pre>
+{% else %}<p class="mute">{{ work.report_status|default("Нет извлечённого текста") }}</p>{% endfor %}</details>
+{% endfor %}</div>
+<p class="mute">{% if p.text is not none %}Жёлтым выделены совпадения. Пометка «Возможная цитата» указывает на кавычки в исходном тексте. {% endif %}Подчёркивание отмечает необычный символ, его код доступен в подсказке. Эти пометки не меняют оценку преподавателя.</p>
+{% endif %}
+</section>{% endif %}
+{% if has_code %}
+{% if v.reports|selectattr("tree")|list %}
+<details class="card section">
+<summary>Показать дерево AST</summary>
+<p>Здесь видна структура программы без имён переменных. Ветви показывают, какие выражения и действия вложены друг в друга.</p>
+<p class="mute">Для примера показано начало самого крупного блока, сохранённого при загрузке.{% if p.ast is not none %} При сравнении учитываются все подходящие блоки.{% endif %}</p>
+<div class="code">
+  {% for work in v.reports %}{% set tree = work.tree %}
+  <div class="pane"><b>{{ work.student }}</b>
+    {% if tree %}
+    <div class="file"><div class="fh">{{ tree.file }} · {{ tree.name }} · строка {{ tree.line }}</div>
+      <pre class="tree">{{ tree.nodes|tree_diagram }}</pre>
+    </div>
+    <small class="mute">Показано узлов {{ tree.nodes|length }} из {{ tree.total }}</small>
+    {% else %}<p class="mute">В этой работе нет сохранённого примера дерева.</p>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+</details>
+{% endif %}
+<h2>{% if p.code is not none %}Код рядом <span class="mute" style="font-weight:400;font-size:13px">совпавшие строки подсвечены</span>{% else %}Исходники{% endif %}</h2>
+<div class="code">
+{% for side, files in [(v.a, v.fa), (v.b, v.fb)] %}<div class="pane"><b>{{ side }}</b>
+{% for f in files %}<div class="file"><div class="fh"><span>{{ f.path }}</span>
+{% if f.template %}<span class="mute">Выданный шаблон · исключён из сравнения</span>
+{% elif p.code is not none %}<span class="mute">Подсвечено {{ f.n }} из {{ f.total }} строк</span>{% endif %}</div>
+<pre>{% for i, l, m in f.rows %}<span class="ln{{ ' m' if m }}"><i>{{ i }}</i>{{ l }}</span>{% endfor %}</pre></div>
+{% else %}<p class="mute">Нет принятых исходников</p>{% endfor %}</div>{% endfor %}
+</div>
+{% endif %}{% endmacro %}

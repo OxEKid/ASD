@@ -1,0 +1,267 @@
+{% extends "base.html" %}{% from "_pair.html" import pair_block %}
+{% set active = "checks" %}
+{% block title %}{{ c.name }} · Антиплагиат{% endblock %}
+{% block styles %}
+main { overflow-wrap:anywhere }
+tr[id] { scroll-margin-block:72px }
+#marks tr:target, #files tr:target {
+  background:var(--soft); outline:2px solid var(--acc); outline-offset:-2px;
+}
+.row-context { display:none }
+tr:target .row-context { display:block; margin-top:6px; font-size:13px }
+.student-info a { display:inline-block; margin-top:4px }
+@media(max-width:620px) {
+  #marks .compact tr:target, #files .compact tr:target { padding-inline:12px }
+}
+{% endblock %}
+{% macro student_info(w) %}
+  <div class="student-info">
+    {{ w.student }}
+    {% if w.original_student %}<div class="mute">В загрузке — {{ w.original_student }}</div>{% endif %}
+    {% if not static %}
+      {% set label = "Материалы" if accepted(w) else "Причины отклонения" %}
+      <div><a href="/check/{{ c.id }}/work?{{ query(student=w.student) }}" aria-label="{{ label }} · {{ w.student }}">{{ label }}</a></div>
+    {% endif %}
+  </div>
+{% endmacro %}
+{% block body %}
+{% set has_code = c.works|selectattr("files")|list %}
+{% set has_reports = c.works|selectattr("report")|list %}
+{% set flagged = c.pairs|selectattr("flag")|list %}
+{% set compared = c.pairs|rejectattr("code_total","none")|list %}
+{% set state = namespace(accepted=0, compared=0) %}
+{% set additional = [] %}
+{% for p in flagged %}
+  {% if p.details.behavior and p.details.behavior.static < c.config.code_threshold <= p.details.behavior.similarity and (p.text is none or p.text < c.config.text_threshold) %}
+    {% set _ = additional.append(p) %}
+  {% endif %}
+{% endfor %}
+{% for w in c.works %}{% if accepted(w) %}{% set state.accepted = state.accepted + 1 %}{% endif %}{% endfor %}
+{% for p in c.pairs %}{% if p.text is not none or p.code_total is not none %}{% set state.compared = state.compared + 1 %}{% endif %}{% endfor %}
+{% if not static %}
+<p class="crumb"><a href="/">← Все проверки</a>{% if c.plan_id %} / <a href="/plans/{{ c.plan_id }}">Ведомость БРС</a>{% elif c.group and not c.grading %} / <a href="/groups?{{ query(group=c.group) }}">Группа {{ c.group }}</a>{% endif %}</p>
+{% endif %}
+<section class="hero">
+  <div><h1>{% if c.lab %}{{ c.lab }}{% if c.group %} · Группа {{ c.group }}{% endif %}{% else %}{{ c.name }}{% endif %}</h1>
+    <p>{% if c.discipline %}{{ c.discipline }} · {% elif c.grading == "quick" %}Быстрая проверка без оценок · {% endif %}{% if c.lab %}{{ c.name }} · {% elif c.group %}Группа {{ c.group }} · {% endif %}{% if c.id %}№{{ c.id }}{% endif %}{% if c.created %} · {{ c.created }}{% endif %}</p>
+  </div>
+  {% if not static %}<div class="actions">
+    {% if has_reports or c.works|selectattr("report_status","equalto","Текст не извлечён")|list %}
+    <a class="btn" href="/check/{{ c.id }}/reports">Отчёты студентов</a>
+    {% endif %}
+    <a class="btn ghost" href="/check/{{ c.id }}/export">Вся проверка HTML</a>
+  </div>{% endif %}
+</section>
+{% if not c.n_files %}<p class="notice" role="alert">Сдача полностью отклонена. <a href="#files">Посмотреть причины</a></p>{% endif %}
+<div class="grid">
+  {% for label, value in [("Принято работ", state.accepted), ("Файлов", c.n_files), ("Сравнено пар в загрузке", state.compared), ("Пар к разбору", flagged|length + cross|length)] %}
+  <div class="card stat"><div class="n">{{ value }}</div><div class="l">{{ label }}</div></div>
+  {% endfor %}
+</div>
+{% if not static %}<nav class="tabs" aria-label="Разделы проверки">
+  <a href="#pairs">Сравнение работ</a>
+  {% if cross %}<a href="#cross-matches">Другие загрузки · {{ cross|length }}</a>{% endif %}
+  {% if c.grading != "quick" %}<a href="#marks">{{ "Баллы БРС" if c.plan_id else "Оценки" }}</a>{% endif %}
+  <a href="#files">Файлы{% if c.log %} и замечания · {{ c.log|length }}{% endif %}</a>
+  {% if c.plan_id %}<a href="/plans/{{ c.plan_id }}">Ведомость группы</a>{% elif c.group and not c.grading %}<a href="/groups?{{ query(group=c.group) }}">Аналитика группы</a>{% endif %}
+</nav>{% endif %}
+{% if cross %}
+<section class="card section" id="cross-matches"><h2>Совпадения с другими загрузками работы</h2>
+  <ul class="check-list">{% for p in cross %}
+    <li><a href="{{ '#cross-match-' ~ loop.index if static else match_url(p) }}">{{ p.a }} и {{ p.b }}</a> · загрузки №{{ p.cid_a }} и №{{ p.cid_b }} <strong>{{ p.score|pct }}</strong></li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+{% if additional %}
+<details class="card section" id="behavior-matches"{% if additional|length <= 4 %} open{% endif %}>
+  <summary>Дополнительно найдено пар по поведению — {{ additional|length }}</summary>
+  <p class="mute">Без проверки поведения эти пары остались бы ниже порога. Откройте пару, чтобы сверить действия и строки кода.</p>
+  <ul class="check-list">{% for p in additional %}
+    <li><a href="{{ '#' ~ ((p.a, p.b)|pair_id) if static else '/check/' ~ c.id ~ '/pair?' ~ query(a=p.a, b=p.b) }}">{{ p.a }} и {{ p.b }}</a>
+        <span>{{ p.details.behavior.static|pct }} → <b>{{ p.code_total|pct }}</b></span></li>
+  {% endfor %}</ul>
+</details>
+{% endif %}
+{% if c.quality and c.quality.tp is defined %}
+{% set q = c.quality %}
+{% set labeled = q.tp + q.fp + q.fn + q.tn %}
+<details class="card section evidence" id="quality">
+  <summary>Размечено пар — {{ labeled }} из {{ c.pairs|length }}</summary>
+  <p>Найдено заимствований по разметке — <b>{{ q.tp }} из {{ q.tp + q.fn }}</b>. Пропущено — {{ q.fn }}. Ложных отметок — <b>{{ q.fp }} из {{ q.fp + q.tn }}</b> независимых пар.</p>
+  <p>Точность — {{ q.precision|pct if q.precision is not none else "нет данных" }}. Полнота — {{ q.recall|pct if q.recall is not none else "нет данных" }}.</p>
+  {% if labeled < c.pairs|length %}<p class="mute">Без разметки — {{ c.pairs|length - labeled }} пар. Из них отмечено — {{ flagged|length - q.tp - q.fp }}. Они не входят в расчёт точности и полноты.</p>{% endif %}
+</details>
+{% endif %}
+<section class="card section" id="pairs">
+  <h2>Сравнение работ</h2>
+  {% if not c.pairs %}<p class="mute">Для попарного сравнения в одной загрузке нужны работы минимум двух студентов.</p>
+  {% else %}
+    {% if not state.compared %}<p class="mute">Нет сопоставимых пар. Нужны два читаемых отчёта достаточной длины или два исходника с сопоставимым кодом.</p>
+    {% else %}
+    <p class="mute">Порог сходства {% if has_code %}кода {{ c.config.code_threshold|threshold_pct }}{% endif %}{% if has_code and has_reports %}, {% endif %}{% if has_reports %}отчётов {{ c.config.text_threshold|threshold_pct }}{% endif %}. Решение о заимствовании принимает преподаватель.</p>
+    {% endif %}
+    {% if not static %}<div class="pair-controls section">
+      <input type="search" id="pair-search" placeholder="Поиск по студенту" aria-label="Поиск по студенту">
+      {% if flagged %}<label><input id="flag-filter" type="checkbox" checked>Только к разбору</label>{% endif %}
+      <output id="pair-count"></output>
+    </div>{% endif %}
+    <div class="scroll"><table class="compact" id="pair-table"><thead><tr><th>Студент A</th><th>Студент B</th>
+      {% if has_code %}<th class="num">Код</th>{% endif %}
+      {% if has_reports %}<th class="num">Отчёт</th>{% endif %}
+      <th>Статус</th>{% if c.quality %}<th>Разметка</th>{% endif %}<th></th>
+    </tr></thead><tbody>
+    {% for p in c.pairs %}<tr class="{{ 'flag' if p.flag }}"><td data-label="Студент А">{{ p.a }}</td><td data-label="Студент Б">{{ p.b }}</td>
+      {% if has_code %}<td data-label="Код" class="num"><span class="badge {{ 'na' if p.code_total is none else 'hi' if p.code_total >= c.config.code_threshold else 'lo' }}">{{ p.code_total|pct }}</span></td>{% endif %}
+      {% if has_reports %}<td data-label="Отчёт" class="num"><span class="badge {{ 'na' if p.text is none else 'hi' if p.text >= c.config.text_threshold else 'lo' }}">{{ p.text|pct }}</span></td>{% endif %}
+      <td data-label="Статус">{% if p.flag %}<b>Проверить{% if p.details.behavior and p.details.behavior.static < c.config.code_threshold <= p.details.behavior.similarity %} поведение{% endif %}</b>{% elif p.code_total is none and p.text is none %}<span class="mute">Нет сравнения</span>{% else %}<span class="mute">Ниже порога</span>{% endif %}
+        {% if p.details.probe_info and (p.flag or p.details.probe_info.equal == p.details.probe_info.comparable) %}
+        <small class="probe-note">{{ "Разные допустимые входы" if p.details.probe_info.partial else "Есть разные ответы" }}</small>
+        {% endif %}
+      </td>
+      {% if c.quality %}<td data-label="Разметка" class="mute">{% if p.label is defined %}{{ "копия" if p.label else "независимо" }}{% endif %}</td>{% endif %}
+      <td class="pair-action">{% if static %}{% if p.flag or all_pairs %}<a href="#{{ (p.a, p.b)|pair_id }}">Открыть</a>{% endif %}{% else %}<a href="/check/{{ c.id }}/pair?{{ query(a=p.a, b=p.b) }}">Открыть</a>{% endif %}</td>
+    </tr>{% endfor %}
+    </tbody></table></div>
+    {% if not static %}
+    <script>
+    const search = document.getElementById("pair-search");
+    const flagFilter = document.getElementById("flag-filter");
+    const pairRows = Array.from(document.querySelectorAll("#pair-table tbody tr"));
+    const searchName = text => text.trim().toLowerCase().replace(/[\s_]+/g, " ");
+    function updatePairs() {
+      const term = searchName(search.value);
+      let shown = 0;
+      for (const row of pairRows) {
+        const matches = [row.cells[0], row.cells[1]].some(cell => searchName(cell.textContent).includes(term));
+        row.hidden = !matches || (flagFilter?.checked && !row.classList.contains("flag"));
+        if (!row.hidden) shown++;
+      }
+      document.getElementById("pair-count").textContent = "Показано " + shown + " из " + pairRows.length;
+    }
+    search.addEventListener("input", updatePairs);
+    flagFilter?.addEventListener("change", updatePairs);
+    updatePairs();
+    </script>
+    {% endif %}
+  {% endif %}
+</section>
+{% if static %}
+  {% if has_reports %}{% include "_reports.html" %}{% endif %}
+{% elif c.grading != "quick" %}
+<section class="card section" id="marks">
+  {% if c.plan_id %}
+  <h2>Баллы БРС · {{ c.lab }} · максимум {{ c.maximum }}</h2>
+  <p class="mute">Решение относится к загрузке №{{ c.id }}. Сходство на баллы не влияет.</p>
+  {% set points_hint = "0 баллов означает зачёт. Для пересдачи выберите „Не зачтено“." %}
+  <script>
+  // Числовое поле может отбросить разделитель и превратить «1/5» в 15.
+  // Сверяем всю строку до отправки, в том числе при вставке из буфера.
+  document.addEventListener("input", event => {
+    const field = event.target;
+    if (!field.matches("#marks input[name=points]")) return;
+    const valid = /^[0-9]{1,19}$/.test(field.value) && BigInt(field.value) <= BigInt(field.dataset.maximum);
+    field.setCustomValidity(!field.value || valid ? "" : "Введите целое число от 0 до " + field.dataset.maximum + ".");
+  });
+  document.addEventListener("submit", event => {
+    if (!event.target.closest("#marks")) return;
+    const fields = document.querySelectorAll("#marks input[name=points]");
+    const drafts = Array.from(fields).some(field =>
+      field.form !== event.target && field.value !== field.defaultValue);
+    if (drafts && !confirm("Сохранится только выбранное решение. Другие изменения баллов будут потеряны. Продолжить?")) {
+      event.preventDefault();
+    }
+  });
+  </script>
+  <p class="mute">{{ points_hint }}</p>
+  {% else %}<h2>Оценки за работу</h2>{% endif %}
+  <div class="scroll"><table class="compact"><thead><tr><th>Студент</th><th>Совпадения</th><th>{{ "Решение преподавателя" if c.plan_id else "Оценка преподавателя" }}</th></tr></thead><tbody>
+  {% for w in c.works %}{% set s = w.student %}{% set mark = marks.get((c.id, s)) %}
+  <tr id="{{ student_anchor(s) }}" tabindex="-1">
+  <td>{{ student_info(w) }}
+    {% if c.plan_id %}
+      <div class="row-context">{{ c.lab }} · №{{ c.id }} · <a href="/plans/{{ c.plan_id }}">К ведомости</a></div>
+    {% endif %}
+  </td><td data-label="Совпадения">
+    {% if not accepted(w) %}Сдача отклонена
+    {% else %}
+      {% for p in matches.get(s, []) %}
+      <div><a href="{{ match_url(p) }}">{{ p.b if p.a == s else p.a }} · {{ p.score|pct }}</a></div>
+      {% else %}<span class="mute">Нет отметки</span>{% endfor %}
+    {% endif %}
+  </td>
+  <td>{% if c.plan_id %}
+    {% if current.get(s) and current[s] != c.id %}
+      <div class="mid badge">В ведомости <a href="/check/{{ current[s] }}#{{ student_anchor(s) }}">загрузка №{{ current[s] }}</a></div>
+    {% endif %}
+    {% set decision = decisions.get((c.id, s)) %}
+    {% if accepted(w) %}
+    <div class="decision">
+      {% if not decision %}<strong>Не проверено</strong>
+      {% elif decision.decision == "pass" %}<strong>Зачтено · {{ decision.points }}/{{ c.maximum }}</strong>
+      {% else %}<strong>Не зачтено · нужна пересдача</strong>{% endif %}
+      <div class="actions">
+        <form action="/check/{{ c.id }}/decision" method="post" class="mark-form">
+          <input type="hidden" name="student" value="{{ s }}">
+          <input type="hidden" name="decision" value="pass">
+          <input type="text" name="points" data-maximum="{{ c.maximum }}" pattern="[0-9]{1,19}" required
+                 inputmode="numeric" autocomplete="off" title="Целое число от 0 до {{ c.maximum }}"
+                 aria-label="Баллы для {{ s }} от 0 до {{ c.maximum }}" placeholder="Баллы"
+                 value="{{ decision.points if decision and decision.decision == 'pass' else '' }}">
+          <button class="btn small">Зачесть</button>
+        </form>
+        <form action="/check/{{ c.id }}/decision" method="post" class="mark-form">
+          <input type="hidden" name="student" value="{{ s }}">
+          <button class="btn ghost small" name="decision" value="fail">Не зачтено</button>
+          {% if decision %}<button name="decision" value="reset">Сбросить</button>{% endif %}
+        </form>
+      </div>
+      <small class="row-context mute">Максимум {{ c.maximum }}. {{ points_hint }}</small>
+    </div>
+    {% else %}Ошибка загрузки{% endif %}
+  {% elif accepted(w) or mark %}<form action="/check/{{ c.id }}/mark" method="post" class="mark-form">
+    <input type="hidden" name="student" value="{{ s }}">
+    <select name="mark" aria-label="Оценка для {{ s }}"><option value="">Без оценки</option>
+    {% for value in [2,3,4,5] %}<option value="{{ value }}" {% if mark == value %}selected{% endif %}>{{ value }}</option>{% endfor %}
+    </select><button class="btn ghost small">Сохранить</button>
+  </form>{% else %}—{% endif %}</td></tr>
+  {% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
+<section class="card section" id="files"><h2>Файлы по студентам</h2>
+<div class="scroll"><table class="compact"><thead><tr><th>Студент</th>{% if has_code %}<th>Принятый код</th>{% endif %}<th>Отчёт</th><th>Замечания</th></tr></thead><tbody>
+{% for w in c.works %}<tr{% if not static and c.grading == "quick" %} id="{{ student_anchor(w.student) }}" tabindex="-1"{% endif %}><td>{{ student_info(w) }}</td>
+{% if has_code %}<td data-label="Код">{% for f in w.files %}<div>{{ f.path }}</div>{% else %}—{% endfor %}</td>{% endif %}
+<td data-label="Отчёт">{{ w.report or w.report_status|default("—") }}</td>
+<td data-label="Замечания">{% for reason in w.errors %}<div>{{ reason }}</div>{% else %}—{% endfor %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if c.log %}<details class="section"><summary>Журнал · {{ c.log|length }}</summary><ul class="log">{% for entry in c.log %}<li>{{ entry }}</li>{% endfor %}</ul></details>{% endif %}
+</section>
+<details class="card section"><summary>Параметры проверки</summary>
+  {% if has_code and c.code_method == "behavior_v2" %}<p>Модель поведения поддерживает небольшие функции Python, C++ и Java. Подготовлено работ — {{ c.works|selectattr("behavior_ready")|list|length }}. Если типы входов или операции не подходят, остаётся оценка по исходному коду.</p>
+  {% elif has_code and c.code_method == "python_behavior_v1" %}<p>Для сравнения поведения Python подошло работ — {{ c.works|selectattr("behavior_ready")|list|length }}. Для остальных использованы доступные методы анализа кода.</p>
+  {% elif has_code and c.code_method == "python_operations_v1" %}<p>Использован метод версии 0.6 без проверки поведения.</p>{% endif %}
+  <p>Пороги сходства кода и отчётов — {{ c.config.code_threshold|threshold_pct }} и {{ c.config.text_threshold|threshold_pct }}. Время проверки — {{ c.seconds }} с.</p>
+  <p>Исключено шаблонных абзацев — {{ c.templates.paragraphs }}, файлов выданного кода — {{ c.templates.code_files }}.</p>
+  {% if c.quality and c.quality.tp is not defined %}<p>На размеченных парах точность — {{ c.quality.precision }}, полнота — {{ c.quality.recall }}.</p>{% endif %}
+  {% if not static and not c.grading %}
+  <form action="/check/{{ c.id }}/group" method="post" class="mark-form section">
+    <input type="text" name="group" aria-label="Учебная группа" value="{{ c.group or '' }}" maxlength="80" required>
+    <button class="btn ghost small">{{ "Изменить группу" if c.group else "Назначить группу" }}</button>
+  </form>
+  <form action="/check/{{ c.id }}/lab" method="post" class="mark-form section">
+    <input type="text" name="lab" aria-label="Лабораторная работа" value="{{ c.lab or '' }}" maxlength="80" required>
+    <button class="btn ghost small">{{ "Изменить лабораторную" if c.lab else "Назначить лабораторную" }}</button>
+  </form>
+  {% endif %}
+</details>
+{% if compared %}
+<details class="card section"><summary>Матрица сходства кода</summary>
+<div class="scroll"><table class="matrix"><tr><th></th>{% for s in students %}<th>{{ loop.index }}</th>{% endfor %}</tr>
+{% for s in students %}<tr><th>{{ loop.index }}. {{ s }}</th>{% for t in students %}
+<td>{% if s != t %}{% set p = matrix[(s, t)] %}<span class="badge {{ 'na' if p.code_total is none else 'hi' if p.code_total >= c.config.code_threshold else 'lo' }}">{{ p.code_total|pct }}</span>{% else %}·{% endif %}</td>{% endfor %}</tr>{% endfor %}
+</table></div></details>
+{% endif %}
+{% if static and cross %}{% for v in cross_details %}<section class="card section" id="cross-match-{{ loop.index }}"><h2>{{ v.a }} и {{ v.b }}</h2>{{ pair_block(v) }}</section>{% endfor %}{% endif %}
+{% if static and details %}{% for v in details %}<section class="card section" id="{{ (v.a, v.b)|pair_id }}"><h2>{{ v.a }} и {{ v.b }}</h2>{{ pair_block(v) }}</section>{% endfor %}{% endif %}
+{% endblock %}

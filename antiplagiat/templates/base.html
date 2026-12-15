@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>{% block title %}Антиплагиат{% endblock %}</title>
+<style>{% include "_styles.css" %}{% block styles %}{% endblock %}</style>
+</head>
+{% set pid = plan.id if plan is defined and plan else c.plan_id if c is defined and c else none %}
+<body{% if pid and not static %} data-plan="{{ pid }}"{% endif %}>
+<header>
+  <div class="topbar">
+    <a class="brand" href="{{ '#' if static else '/' }}"><span class="brand-icon" aria-hidden="true"></span>Антиплагиат</a>
+    {% if not static %}
+    <nav aria-label="Основное меню">
+      <a href="/" {% if active == "checks" %}aria-current="page"{% endif %}>Проверки</a>
+      <a href="/plans" {% if active in ("plans", "groups") %}aria-current="page"{% endif %}>Ведомости</a>
+    </nav>
+    {% endif %}
+  </div>
+</header>
+<main>{% block body %}{% endblock %}</main>
+{% if pid and not static %}<script>{% include "_return.js" %}</script>{% endif %}
+</body>
+</html>

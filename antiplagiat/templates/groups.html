@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% set active = "groups" %}
+{% block title %}Архив 2–5 · Антиплагиат{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/plans">← Ведомости</a> / Архив 2–5</p>
+<section class="hero">
+  <div><h1>Архив 2–5{% if selected %} · Группа {{ selected }}{% endif %}</h1>
+  <p>Прежние проверки и рекомендации сохраняются отдельно от баллов БРС.</p></div>
+  {% if selected %}<a class="btn ghost" href="/groups/export?{{ query(group=selected) }}">Скачать ведомость CSV</a>{% endif %}
+</section>
+{% if groups %}
+<nav class="group-tabs" aria-label="Учебные группы">{% for name in groups %}
+  <a class="btn {{ 'ghost' if name != selected }}" {% if name == selected %}aria-current="page"{% endif %} href="/groups?{{ query(group=name) }}">{{ name }}</a>
+{% endfor %}</nav>
+<div class="grid">
+  {% for value, label in [(summary.rows|length, "Известных студентов"), (summary.labs|length, "Лабораторных"), (checks|length, "Загрузок"), (summary.reports, "Принятых отчётов"), (summary.flagged, "Пар с совпадениями"), (summary.ready, "Итоговых рекомендаций")] %}
+  <div class="card stat"><div class="n">{{ value }}</div><div class="l">{{ label }}</div></div>
+  {% endfor %}
+</div>
+<div class="upload-layout">
+  <section class="card">
+    <h2>Проверки группы</h2>
+    <ul class="check-list">{% for c in checks %}
+    <li><a href="/check/{{ c.id }}">{{ c.lab or "Без лабораторной" }} · {{ c.name }}</a><span class="mute">{{ c.created }} · №{{ c.id }}</span></li>
+    {% endfor %}</ul>
+  </section>
+  <section class="card">
+    <h2>Распределение рекомендаций</h2>
+    {% for grade, count in summary.distribution.items() %}
+    <div class="bar-row"><span>{{ grade }}</span><meter min="0" max="{{ summary.rows|length or 1 }}" value="{{ count }}" aria-label="Рекомендованная оценка {{ grade }}"></meter><strong>{{ count }}</strong></div>
+    {% endfor %}
+    <p class="mute">Ожидают оценок или сдач: {{ summary.rows|length - summary.ready }}</p>
+  </section>
+</div>
+<section class="card">
+  <h2>Итоговые оценки</h2>
+  <p class="mute">Итог — округлённое среднее оценок за последние принятые попытки по каждой лабораторной. В ведомости видны студенты, которые встречались хотя бы в одной загрузке. Состав группы по архивам установить нельзя.</p>
+  <div class="scroll"><table class="compact"><thead><tr><th>Студент</th><th>Оценено работ</th><th>Рекомендация</th><th>Следующий шаг</th></tr></thead><tbody>
+    {% for row in summary.rows %}
+    <tr><td><strong>{{ row.student }}</strong></td><td data-label="Оценено работ">{{ row.marked }} из {{ summary.labs|length }}</td>
+    <td data-label="Рекомендация">{% if row.grade %}<span class="badge lo">{{ row.grade }}</span>{% else %}—{% endif %}</td>
+    <td>{{ row.status }}{% if row.pending %} ({{ row.pending }}){% endif %}{% if row.missing %}<div class="mute">Сдач не найдено: {{ row.missing }}</div>{% endif %}
+    <details><summary>По лабораторным</summary>
+    {% for cell in row.cells %}
+    <div class="section"><strong>{{ summary.labs[loop.index0] }}</strong> · {{ cell.reason }}
+    {% if cell.current %}<div>{{ cell.current.code }} файлов кода · {{ "отчёт принят" if cell.current.report else "нет принятого отчёта" }}{% if cell.current.mark %} · оценка {{ cell.current.mark }}{% endif %}</div>{% endif %}
+    {% for p in cell.matches %}<a href="{{ match_url(p) }}">Сравнить с {{ p.b if row.student == p.a else p.a }}</a> · {% endfor %}
+    {% if cell.action %}<a href="/check/{{ cell.action.cid }}{{ '#files' if not cell.current else '#marks' }}">Открыть работу</a>{% endif %}
+    {% if cell.history %}<div class="mute">Попытки
+    {% for attempt in cell.history %}<a href="/check/{{ attempt.cid }}#files">№{{ attempt.cid }}</a>
+    ({{ attempt.mark or ("принята" if attempt.accepted else "отклонена") }}{% if attempt.mark and not attempt.accepted %}, старая оценка требует проверки и исключена из итога{% endif %}){% if not loop.last %}, {% endif %}
+    {% endfor %}</div>{% endif %}</div>
+    {% endfor %}
+    </details></td></tr>
+    {% endfor %}
+  </tbody></table></div>
+</section>
+{% else %}
+<section class="card"><h2>Архив пуст</h2><p>Здесь появятся группы из старых проверок со шкалой 2–5.</p></section>
+{% endif %}
+{% endblock %}
+

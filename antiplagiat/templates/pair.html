@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% from "_pair.html" import pair_block %}
+{% set active = "checks" %}
+{% block title %}Сравнение пары · Антиплагиат{% endblock %}
+{% block body %}
+{% if attempts %}<p class="crumb">{% if c.plan_id %}<a href="/plans/{{ c.plan_id }}">← К ведомости</a>{% else %}<a href="/groups?{{ query(group=c.group) }}">← К группе</a>{% endif %}
+{% for id in attempts %} / <a href="/check/{{ id }}">Загрузка №{{ id }}</a>{% endfor %}</p>
+{% else %}<p class="crumb"><a href="/check/{{ c.id }}">← К проверке</a> / <a href="/check/{{ c.id }}/reports">Отчёты студентов</a>{% if c.plan_id %} / <a href="/plans/{{ c.plan_id }}">Ведомость БРС</a>{% endif %}</p>{% endif %}
+<section class="hero"><div><h1>{{ v.a }} и {{ v.b }}</h1><p>{{ c.name }}</p></div></section>
+{{ pair_block(v, live=true) }}
+{% endblock %}

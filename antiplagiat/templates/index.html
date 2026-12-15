@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% set active = "checks" %}
+{% block title %}Проверки · Антиплагиат{% endblock %}
+{% block body %}
+<section class="hero">
+  <h1>Новая проверка</h1>
+  <button class="btn ghost" type="button" id="demo-open">Пример проверки</button>
+</section>
+<section class="card upload-card">
+  {% if error %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ error }}</p>{% endif %}
+  <form id="upload-form" action="/upload" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="example" value="true" disabled>
+    <input type="hidden" name="plan_version" {% if not plan_id %}disabled{% endif %} value="{% for plan in plans if plan.id == plan_id %}{{ plan.plan_version }}{% endfor %}">
+    <input type="hidden" name="roster_version" disabled>
+    <div class="form-row">
+      <label class="field">Режим или план группы
+        <select name="plan_id" aria-describedby="mode-hint">
+          <option value="">Быстрая проверка без оценок</option>
+          {% for plan in plans %}
+          <option value="{{ plan.id }}" data-version="{{ plan.plan_version }}" data-labs='{{ plan.labs|tojson }}' {% if plan.id == plan_id %}selected{% endif %}>{{ plan.group }} · {{ plan.discipline }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field" id="lab-field" {% if not plan_id %}hidden{% endif %}>Лабораторная работа
+        <select name="lab" required {% if not plan_id %}disabled{% endif %}>
+          <option value="">Выберите работу</option>
+          {% for plan in plans if plan.id == plan_id %}
+            {% for item in plan.labs %}<option value="{{ item.name }}" {% if item.name == lab %}selected{% endif %}>{{ item.name }} · {{ item.maximum }} б.</option>{% endfor %}
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="plan-links"><span id="mode-hint">Для выставления баллов БРС выберите план группы и дисциплины.</span>
+      <a href="/plans#new-plan">Создать план</a>
+    </div>
+    <label class="drop" id="drop">
+      <input type="file" name="archive" multiple accept=".zip,.pdf,.docx,.txt,.py,.cpp,.cc,.c,.h,.hpp,.java" required aria-label="Выбрать файлы или ZIP">
+      <span class="folder" aria-hidden="true"><i></i></span>
+      <strong id="selection">Перетащите работы сюда</strong>
+      <small>Один ZIP или несколько файлов до 48 МиБ суммарно</small>
+      <span class="choose" id="choose">Выбрать файлы</span>
+    </label>
+    <div class="help">
+      На студента — один отчёт в PDF с текстом, DOCX или TXT. Код на Python, C++ или Java можно загрузить отдельно или вместе с отчётом.
+      <details>
+        <summary>Как назвать файлы?</summary>
+        <p><b>Отдельные файлы.</b> Используйте имя из списка группы. Иванов_Сергей.pdf и Иванов_Сергей.py попадут в одну работу.</p>
+        <p><b>ZIP с папкой на студента.</b> Назовите папку по списку группы. Например, Иванов_Сергей/отчёт.pdf и Иванов_Сергей/main.cpp.</p>
+        <p><b>Пересдача.</b> Выберите прежний план и лабораторную. Загрузите полный комплект, например исправленный отчёт вместе с прежним кодом. Сверьте имя студента в предпросмотре.</p>
+      </details>
+    </div>
+    <div role="status" id="student-list"></div>
+    <div id="naming" hidden>
+      <label class="field">Как определить имена студентов?
+        <select name="name_mode" required disabled aria-describedby="naming-hint naming-example">
+          <option value="">Выберите правило для этой загрузки</option>
+          <option value="group">Убрать одно служебное окончание</option>
+          <option value="full">Сохранить полные имена файлов без расширения</option>
+        </select>
+      </label>
+      <p id="naming-hint" role="status"></p>
+      <p class="mute" id="naming-example">Если Иванов_main.py и Иванов_report.txt принадлежат одному студенту, уберите окончания. Для разных студентов сохраните полные имена. Правило действует на отдельные файлы и файлы в корне ZIP. Для разных правил сделайте по папке на студента.</p>
+    </div>
+    <div class="notice" role="alert" id="warnings"></div>
+    <div class="notice" id="material-review" hidden>
+      <strong>Проверьте извлечённый текст</strong>
+      <p>Без флажка файл будет пропущен. Если у студента останутся другие принятые файлы, даже неполный комплект заменит прежнюю попытку в ведомости и потребует новой оценки. Если ничего не принято, в истории появится ошибка загрузки, прежняя оценка сохранится.</p>
+      <div id="materials"></div>
+    </div>
+    <div id="matching" hidden>
+      <h3>Сопоставление со списком группы</h3>
+      <p id="batch-hint" hidden>В загрузке есть похожие имена. Если это одна работа, соберите файлы в одной папке с именем студента и загрузите ZIP заново. Для разных людей подтвердите каждое имя отдельно или выберите разных студентов из списка.</p>
+      <p class="mute">При похожих именах выбор обязателен. Для пересдачи под другим именем выберите студента из списка. «Оставить отдельно» сохранит имя из загрузки во всех ведомостях группы.</p>
+      <div id="choices"></div>
+    </div>
+    <details id="preview-details" hidden>
+      <summary>Студенты и файлы</summary>
+      <ul id="students"></ul>
+    </details>
+    <div class="form-footer">
+      <button id="options-button" class="settings" type="button" aria-expanded="false" aria-controls="options">Настройки проверки</button>
+      <button id="submit" class="btn" type="submit">Запустить проверку</button>
+    </div>
+    <div id="options" hidden>
+      <div class="form-row">
+        <label class="field" id="depth-field">Уровень папок в ZIP
+          <input type="number" min="0" step="1" name="student_depth" placeholder="Автоматически" aria-describedby="depth-hint">
+        </label>
+        <label class="field">Порог сходства кода, % <input type="number" name="code_threshold" placeholder="50" min="0" max="100" step="any"></label>
+        <label class="field">Порог сходства отчётов, % <input type="number" name="text_threshold" placeholder="40" min="0" max="100" step="any"></label>
+      </div>
+      <p class="mute" id="depth-hint">Уровень 0 — папки или файлы студентов прямо в ZIP, 1 — внутри одной общей папки. Общие материалы преподавателя положите рядом с ними в папку <b>_template</b>. Если поля пусты, действуют параметры архива или стандартные значения.</p>
+      <label class="mode"><input type="checkbox" name="static_only" value="true"> Отключить проверку поведения</label>
+      <p class="mute">Для небольших функций Python, C++ и Java сравниваем ответы и промежуточные действия на примерах. Программы студентов не запускаются. При отключении действует метод версии 0.6.</p>
+    </div>
+  </form>
+</section>
+<dialog id="demo" aria-labelledby="demo-heading">
+  <div class="section-heading"><h2 id="demo-heading">Пример проверки</h2><button class="btn small ghost" id="demo-close">Закрыть</button></div>
+  <p>Пример откроется в быстрой проверке без записи в ведомость. Для показа БРС скачайте ZIP и загрузите его вручную в отдельную учебную группу.</p>
+  <div class="demo-choice">
+    <button data-demo="/demo/reports" data-name="demo_reports.zip" data-lab="Тексты">Попробовать на отчётах →</button>
+    <p>Три студента, совпадение словоформ, цитата и необычные символы.</p>
+    <a href="/demo/reports">Скачать ZIP с отчётами</a>
+  </div>
+  <div class="demo-choice">
+    <button data-demo="/demo" data-name="demo_LR3.zip" data-lab="ЛР3">Попробовать на коде и отчётах →</button>
+    <p>Десять студентов, Python, C++, Java и текстовые отчёты.</p>
+    <a href="/demo">Скачать ZIP с кодом и отчётами</a>
+  </div>
+  <div class="demo-choice">
+    <button data-demo="/demo/behavior" data-name="demo_behavior.zip" data-lab="Поведение Python">Сравнить разные реализации →</button>
+    <p>Три функции Python. Покажем, как найти переработку цикла и проверить совпавшие действия.</p>
+    <a href="/demo/behavior">Скачать ZIP с функциями</a>
+  </div>
+  <div class="demo-choice">
+    <button data-demo="/demo/languages" data-name="demo_languages.zip" data-lab="C++ и Java">Сравнить C++ и Java →</button>
+    <p>Один алгоритм на двух языках. Сравните вычисления и строки исходного кода.</p>
+    <a href="/demo/languages">Скачать ZIP с C++ и Java</a>
+  </div>
+</dialog>
+<section class="history">
+  <div class="section-heading">
+    <h2>История проверок</h2>
+    {% if checks %}<input type="search" id="history-search" placeholder="Найти проверку" aria-label="Найти проверку">{% endif %}
+  </div>
+  {% if checks %}
+  <div class="card history-list">
+    {% for c in checks %}
+    <article class="history-row">
+      <div><a href="/check/{{ c.id }}">{{ c.lab or c.name }}{% if c.cohort %} · Группа {{ c.cohort }}{% endif %}{% if c.discipline %} · {{ c.discipline }}{% endif %}</a>
+        <small>№{{ c.id }} · {{ 'Быстрая проверка' if c.grading == 'quick' else 'БРС' if c.plan_id else 'Архив 2–5' }} · {% if c.lab %}{{ c.name }} · {% endif %}Студентов {{ c.n_works }}</small>
+      </div>
+      <time>{{ c.created }}</time>
+      <form method="post" action="/check/{{ c.id }}/delete" onsubmit="return confirm('Удалить проверку и сохранённые оценки?')">
+        <button class="delete" aria-label="Удалить проверку №{{ c.id }}">Удалить</button>
+      </form>
+    </article>
+    {% endfor %}
+    <p class="empty" id="no-results" hidden>По вашему запросу проверок нет.</p>
+  </div>
+  {% else %}<p class="mute">Здесь появятся результаты первой проверки.</p>{% endif %}
+</section>
+<script>{% include "_upload.js" %}</script>
+{% endblock %}

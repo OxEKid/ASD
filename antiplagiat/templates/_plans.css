@@ -1,0 +1,53 @@
+main:has(.gradebook) { max-width:1500px }
+main:has(#new-plan) { max-width:950px }
+.plan-list a {
+  display:grid; align-items:center; gap:14px; padding-block:18px;
+  grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto auto;
+}
+.plan-list a+a,.roster-box { border-top:1px solid var(--line) }
+.plan-list a:hover { text-decoration:none }
+.plan-list a:hover strong { text-decoration:underline }
+.plan-list a span:first-child { color:var(--ink) }
+.plan-list small { color:var(--mute) }
+.lab-row { display:grid; grid-template-columns:minmax(0,1fr) 135px 65px; align-items:end; gap:14px; margin-block:13px }
+.lab-row .delete { padding-block:14px }
+.lab-row:only-child button { visibility:hidden }
+.lab-row:not(:first-child) label { font-size:0; gap:0 }
+#labs { margin-bottom:15px }
+.roster-box { margin-top:20px; padding-top:14px }
+.roster-fields { margin:10px 0; align-items:start }
+.roster-fields input { width:100%; min-width:0; font-weight:400 }
+.roster-fields textarea {
+  resize:vertical; min-height:86px; width:100%; border:1px solid #d5d7de; color:var(--ink);
+  font:inherit; font-size:15px; font-weight:400; padding:10px 13px; border-radius:11px;
+}
+.gradebook .scroll { max-height:72vh }
+.gradebook table { border-collapse:separate; border-spacing:0; font-variant-numeric:tabular-nums }
+.gradebook th,.gradebook td { padding:12px 9px; font-size:13px; line-height:1.45 }
+.gradebook th { position:sticky; top:0; z-index:2; font-weight:600; color:#45474f }
+.gradebook .lab-cell { min-width:106px; max-width:185px; overflow-wrap:anywhere }
+.gradebook th small { display:block; font-weight:400; color:var(--mute) }
+.gradebook td:first-child,.gradebook th:first-child {
+  position:sticky; left:0; min-width:132px; max-width:200px; border-right:1px solid var(--line);
+}
+.gradebook td:first-child { background:var(--card); z-index:1; font-size:14px }
+.gradebook th:first-child { z-index:3 }
+.gradebook td:nth-child(3) { white-space:nowrap }
+.gradebook td:nth-last-child(-n+2) { min-width:92px; max-width:185px }
+.gradebook tr:hover td { background:#f9fbff }
+.gradebook .all-passed { color:#0b6748; background:#dff5e9 }
+.gradebook .not-all { color:#ac172a; background:#ffe7ea }
+.lab-cell strong { display:block; font-size:15px; color:var(--ink) }
+.lab-cell details { margin-top:5px; font-size:12px }
+.lab-cell details a { display:block; margin-bottom:6px }
+@media(max-width:620px) {
+  .plan-list a { grid-template-columns:minmax(0,1fr) auto; gap:3px 10px }
+  .plan-list a span:last-child { grid-area:1/2/4 }
+  .lab-row { grid-template-columns:minmax(0,1fr) 86px 48px; gap:8px }
+  .lab-row input[type=text],.lab-row input[type=number] { padding-inline:7px }
+  .gradebook .scroll { max-height:none }
+  .gradebook .compact td { min-width:0; max-width:none; position:static }
+  .gradebook .compact td:first-child { border-right:none; font-size:16px; padding-bottom:12px }
+  .gradebook .lab-cell { align-items:start }
+  .lab-cell strong { display:inline }
+}

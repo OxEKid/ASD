@@ -1,0 +1,11 @@
+<p class="mute">Один список действует для всех дисциплин группы. Введите по одному имени на строку или загрузите файл.</p>
+<div class="form-row roster-fields">
+  <label class="field">Студенты
+    <textarea rows="4" name="students" placeholder="Иванов_Сергей&#10;Иванов_Андрей">{{ students|default('') }}</textarea>
+  </label>
+  <label class="field">Файл TXT или CSV
+    <input type="file" name="roster" accept=".txt,.csv">
+    <small>UTF-8, до 1 МиБ. Один столбец без заголовка.</small>
+  </label>
+</div>
+<small class="mute">Для однофамильцев укажите имена, для полных тёзок добавьте разные номера. Используйте те же обозначения в именах файлов и папок. Повторная загрузка уже записанного имени оставит одну строку.</small>

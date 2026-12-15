@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% set active = "plans" %}
+{% block title %}{{ 'Изменить план' if editing else 'Ведомости' }} · Антиплагиат{% endblock %}
+{% block styles %}{% include "_plans.css" %}{% endblock %}
+{% block body %}
+{% if editing %}
+<p class="crumb"><a href="/plans/{{ editing.id }}">← К ведомости</a> / Группа {{ editing.group }}</p>
+<h1>Изменить план</h1>
+{% else %}
+<section class="hero">
+  <div><h1>Ведомости</h1><p>Для каждой группы и дисциплины нужен свой план лабораторных.</p></div>
+  <div class="actions">
+    <a class="btn ghost" href="/groups">Архив 2–5</a>
+    {% if plans %}<a class="btn" href="#new-plan">Создать план</a>{% endif %}
+  </div>
+</section>
+{% if plans %}
+<nav class="card history-list plan-list" aria-label="Открыть ведомость">
+  {% for plan in plans %}
+  <a href="/plans/{{ plan.id }}">
+    <span>Группа {{ plan.group }}</span>
+    <strong>{{ plan.discipline }}</strong>
+    <small>Работ {{ plan.labs|length }} · Студентов {{ plan.students|length }}</small>
+    <span aria-hidden="true">→</span>
+  </a>
+  {% endfor %}
+</nav>
+{% endif %}
+{% endif %}
+<section class="card section" id="new-plan">
+  {% if not editing %}<h2>Новый план БРС</h2>{% endif %}
+  {% if error %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ error }}{% if reselect %} Выберите файл списка заново.{% endif %}</p>{% endif %}
+  <form action="{% if editing %}/plans/{{ editing.id }}/edit{% else %}/plans#new-plan{% endif %}" method="post" enctype="multipart/form-data">
+    <div class="form-row">
+      {% if editing %}
+      <input type="hidden" name="plan_version" value="{{ editing.plan_version }}">
+      <label class="field">Группа<input type="text" readonly value="{{ editing.group }}"></label>
+      {% else %}
+      <label class="field">Группа
+        <input type="text" name="group" list="groups" placeholder="Например, 4516" required maxlength="80" pattern=".*\S.*" value="{{ group|default('') }}">
+      </label>
+      <datalist id="groups">{% for name in plans|map(attribute="group")|unique %}<option value="{{ name }}">{% endfor %}</datalist>
+      {% endif %}
+      <label class="field">Дисциплина
+        <input type="text" name="discipline" list="subjects" placeholder="Например, Программирование" required maxlength="80" pattern=".*\S.*" value="{{ discipline|default('') }}">
+      </label>
+      <datalist id="subjects">{% for name in plans|map(attribute="discipline")|unique %}<option value="{{ name }}">{% endfor %}</datalist>
+    </div>
+    <h3 class="section">Обязательные лабораторные</h3>
+    <p class="mute">Укажите все работы до первой сдачи. Для работы без баллов поставьте максимум 0. Её тоже нужно зачесть вручную.</p>
+    <div id="labs">
+    {% for name, value in rows or [("", "")] %}
+      <div class="lab-row">
+        <label class="field">Название
+          <input type="text" name="lab" placeholder="ЛР{{ loop.index }}" required maxlength="80" pattern=".*\S.*" value="{{ name }}">
+        </label>
+        <label class="field">Максимум
+          <input type="number" name="maximum" min="0" step="1" required value="{{ value }}" placeholder="Баллы">
+        </label>
+        <button type="button" class="delete" aria-label="Убрать строку {{ loop.index }}">Убрать</button>
+      </div>
+    {% endfor %}
+    </div>
+    <div class="actions">
+      <button type="button" id="add-lab" class="btn small soft">+ Добавить работу</button>
+      <output id="plan-total" class="mute" aria-live="polite"></output>
+    </div>
+    {% if not editing %}
+    <details class="section" {% if students or reselect %}open{% endif %}>
+      <summary>Список группы · необязательно</summary>
+      {% include "_roster.html" %}
+    </details>
+    {% endif %}
+    <div class="form-footer">
+      <small class="mute">План можно менять до первой сохранённой попытки, включая ошибку загрузки.</small>
+      <button class="btn" type="submit">{{ "Сохранить изменения" if editing else "Создать ведомость" }}</button>
+    </div>
+  </form>
+</section>
+<script>{% include "_plans.js" %}</script>
+{% endblock %}

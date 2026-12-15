@@ -1,0 +1,27 @@
+  <div class="book-tools">
+    <div class="book-heading">
+      <h2>Ведомость БРС</h2>
+      <output id="found" aria-live="polite">Показано {{ summary.rows|length }} из {{ summary.rows|length }}</output>
+    </div>
+    {% if summary.rows %}
+    <div class="search-tools">
+      <label class="sr-only" for="find-student">Найти студента</label>
+      <input id="find-student" type="search" placeholder="Найти студента" autocomplete="off">
+      <button type="button" class="reset-filter" data-reset>Сбросить</button>
+    </div>
+    {% endif %}
+  </div>
+  {% if summary.rows %}
+  <div class="filters">
+    <div class="filter-options" role="group" aria-label="Отбор студентов">
+      {% for key, label in [('all', 'Все'), ('review', 'На проверку'), ('missing', 'Нужно досдать'), ('matches','Есть совпадения'), ('complete','Все работы зачтены')] %}
+      <button type="button" data-filter="{{ key }}" aria-pressed="{{ 'true' if key == 'all' else 'false' }}">{{ label }}</button>
+      {% endfor %}
+    </div>
+    <button class="scope" type="button" id="scope" hidden></button>
+  </div>
+  <div id="no-results" hidden>
+    <h3>По выбранным условиям студентов нет</h3>
+    <p>Проверьте имя или измените фильтр.</p><button class="btn soft small" type="button" data-reset>Показать всех</button>
+  </div>
+  {% endif %}

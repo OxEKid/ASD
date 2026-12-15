@@ -126,8 +126,7 @@ def compare(a: list[Tok], b: list[Tok], k: int = 5, window: int = 4, exclude: se
     if not fa or not fb:
         return {"similarity": 0.0, "lines_a": {}, "lines_b": {}}
     common = fa.keys() & fb.keys()
-    # доля общих отпечатков относительно меньшей работы (так копия части работы тоже видна)
-    sim = len(common) / min(len(fa), len(fb))
+    sim = 2 * len(common) / (len(fa) + len(fb))
     def lines(toks, fp):
         res: dict[str, set[int]] = {}
         for h in common:
@@ -135,55 +134,37 @@ def compare(a: list[Tok], b: list[Tok], k: int = 5, window: int = 4, exclude: se
                 for t in toks[i:i+k]:
                     res.setdefault(t.file, set()).add(t.line)
         return {f: sorted(v) for f, v in res.items()}
-    return {"similarity": round(min(sim, 1.0), 4), "lines_a": lines(a, fa), "lines_b": lines(b, fb),
-            "blocks": blocks(a, b, fa, fb, common, k, window)}
+    return {"similarity": round(min(sim, 1.0), 4), "lines_a": lines(a, fa), "lines_b": lines(b, fb)}
 
-def blocks(a, b, fa, fb, common, k, window) -> list[dict]:
-    """Склеивает совпавшие отпечатки в блоки: кусок кода у A и соответствующий ему кусок у B.
-    Нужно, чтобы при просмотре пары было видно, какой фрагмент чему соответствует,
-    даже если функции переставлены местами."""
-    matches = [(i, j) for h in common for i in fa[h] for j in fb[h]]
-    # 1) цепочки совпадений «по диагонали»: одинаковый сдвиг j - i (до 3 токенов), без больших разрывов
-    by_off: dict[int, list[tuple[int, int]]] = {}
-    for i, j in matches:
-        by_off.setdefault(j - i, []).append((i, j))
-    chains = []
-    for off in sorted(by_off):
-        for i, j in sorted(by_off[off]):
-            for ch in chains[-8:]:
-                pi, pj = ch[-1]
-                if abs((j - i) - (pj - pi)) <= 3 and 0 <= i - pi <= k + window + 2:
-                    ch.append((i, j)); break
-            else:
-                chains.append([(i, j)])
-    # 2) жадный выбор: самые длинные цепочки, без повторного использования одних и тех же токенов
-    chains.sort(key=lambda ch: -(ch[-1][0] - ch[0][0] + k))
-    used_a: set[int] = set(); used_b: set[int] = set()
-    groups = []
-    for ch in chains:
-        ra = set(range(ch[0][0], ch[-1][0] + k)); rb = set(range(min(j for _, j in ch), max(j for _, j in ch) + k))
-        if len(ra & used_a) > len(ra) // 3 or len(rb & used_b) > len(rb) // 3:
+def file_fingerprints(files, k, window):
+    """Отпечатки каждого файла с координатами строк в исходной работе."""
+    result = {}
+    for toks in files:
+        if not toks:
             continue
-        if len(ch) < 2 and len(ra) < k + 3:
-            continue
-        used_a |= ra; used_b |= rb
-        groups.append(ch)
-    out = []
-    for g in groups:
-        ta = [t for i, _ in g for t in a[i:i+k]]
-        tb = [t for _, j in g for t in b[j:j+k]]
-        def side(toks):
-            d: dict[str, dict[int, int]] = {}
-            for t in set(toks):              # сколько токенов блока стоит на каждой строке
-                d.setdefault(t.file, {}).setdefault(t.line, 0)
-                d[t.file][t.line] += 1
-            f = max(d, key=lambda x: sum(d[x].values()))
-            w = d[f]
-            core = [ln for ln, c in w.items() if c >= 2] or list(w)
-            return {"file": f, "lines": sorted(w), "w": {str(ln): c for ln, c in w.items()},
-                    "first": min(core), "last": max(core)}
-        A, B = side(ta), side(tb)
-        if len(A["lines"]) >= 2 or len(g) >= 3:
-            out.append({"a": A, "b": B})
-    out.sort(key=lambda x: (x["a"]["file"], x["a"]["first"]))
-    return out
+        size = min(k, len(toks))
+        for digest, starts in fingerprints(toks, size, window).items():
+            lines = result.setdefault((size, digest), {})
+            for start in starts:
+                for token in toks[start:start + size]:
+                    lines.setdefault(token.file, set()).add(token.line)
+    return result
+
+
+def compare_files(a, b):
+    counts = dict(left=len(a), right=len(b), shared=0)
+    if not a or not b:
+        return {"similarity": None, "lines_a": {}, "lines_b": {}, "counts": counts}
+    common = a.keys() & b.keys()
+    counts["shared"] = len(common)
+
+    def lines(prints):
+        out = {}
+        for key in common:
+            for path, numbers in prints[key].items():
+                out.setdefault(path, set()).update(numbers)
+        return {path: sorted(numbers) for path, numbers in out.items()}
+
+    # Доля общих отпечатков в обеих работах (коэффициент Дайса).
+    score = 2 * len(common) / (len(a) + len(b))
+    return {"similarity": round(score, 4), "lines_a": lines(a), "lines_b": lines(b), "counts": counts}

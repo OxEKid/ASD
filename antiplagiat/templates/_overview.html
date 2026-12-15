@@ -1,0 +1,120 @@
+{% set size = summary.rows|length %}
+<div class="plan-toolbar">
+  <div class="plan-select">
+    <a href="/plans">Все ведомости</a><span aria-hidden="true">/</span>
+    <label class="picker">
+      <select id="plan-switch" aria-label="Группа и дисциплина">
+        {% for group, group_plans in plans|groupby('group', case_sensitive=true) %}
+        <optgroup label="{{ group }}">
+          {% for item in group_plans %}
+          <option value="{{ item.id }}" {% if item.id == plan.id %}selected{% endif %}>{{ item.group }} · {{ item.discipline }}</option>
+          {% endfor %}
+        </optgroup>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+  <div class="actions">
+    <a href="#gradebook">К таблице</a>
+    <a href="#history">История · {{ checks|length }}</a>
+    <a href="#roster">Список группы</a>
+    {% if not checks and not plan.locked %}<a href="/plans/{{ plan.id }}/edit">Изменить план</a>{% endif %}
+  </div>
+</div>
+<header class="plan-title">
+  <div>
+    <h1>{{ plan.discipline }}</h1>
+    <p>Группа {{ plan.group }} · Обязательных работ {{ summary.labs|length }} · Максимум баллов {{ summary.maximum }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="/plans/{{ plan.id }}/export">Вся ведомость CSV</a>
+    <details class="upload-menu">
+      <summary class="btn">Загрузить работы</summary>
+      <nav aria-label="Выбрать лабораторную для загрузки">
+        {% for lab in summary.labs %}
+        <a href="/?{{ query(plan_id=plan.id, lab=lab.name, plan_version=plan.plan_version) }}">{{ lab.name }} · {{ lab.maximum }} б.</a>
+        {% endfor %}
+      </nav>
+    </details>
+  </div>
+</header>
+{% if size %}
+<nav class="totals" aria-label="Сводка по всей группе">
+  <a class="total done" data-filter="complete" href="#gradebook">
+    <span>Все ЛР зачтены</span><strong>{{ summary.ready }} <small>из {{ size }}</small></strong>
+    <span>{{ "студента" if size % 10 == 1 and size % 100 != 11 else "студентов" }}</span>
+  </a>
+  {% macro units(n, one="работа", few="работы", many="работ") -%}
+    {{ many if 11 <= n % 100 <= 14 else one if n % 10 == 1 else few if 2 <= n % 10 <= 4 else many }}
+  {%- endmacro %}
+  <a class="total review" data-filter="review" href="#gradebook">
+    <span>На проверку</span><strong>{{ summary.pending_count }}</strong><span>{{ units(summary.pending_count) }}</span>
+  </a>
+  <a class="total missing" data-filter="missing" href="#gradebook">
+    <span>Нужно досдать</span><strong>{{ summary.missing_count }}</strong><span>{{ units(summary.missing_count) }}</span>
+  </a>
+  <a class="total matches" href="#matches">
+    <span>Совпадения</span><strong>{{ summary.flagged }}</strong>
+    <span>{{ units(summary.flagged, "пара", "пары", "пар") }} · {{ summary.matched_students }} {{ units(summary.matched_students, "участник", "участника", "участников") }}</span>
+  </a>
+</nav>
+{% else %}
+<section class="card no-roster"><h2>В группе пока нет студентов</h2>
+  <p>Добавьте список группы или загрузите первую работу. В ведомости появятся все студенты, в том числе без сдач.</p>
+  <a href="#roster">Добавить студентов</a>
+</section>
+{% endif %}
+<div class="overview">
+  <section class="card progress-panel">
+    <div class="section-heading"><h2>Прогресс по лабораторным</h2><small class="mute">Вся группа</small></div>
+    <div class="progress-list" role="region" aria-label="Статусы по лабораторным" tabindex="0">
+      <div class="progress-head" aria-hidden="true">
+        <span>Работа</span>{% for label, key in status_keys.items() %}<span>{{ label }}</span>{% endfor %}<span>Средний балл</span>
+      </div>
+      {% for lab in summary.labs %}
+      {% set i = loop.index0 %}
+      {% set data = summary.progress[i] %}
+      <div class="progress-row">
+        <div class="lab-title">
+          <strong>{{ lab.name }}</strong>
+          <div class="completion" aria-hidden="true"><i style="width:{{ (data.graded * 100 / size) if size else 0 }}%"></i></div>
+        </div>
+        {% for label, key in status_keys.items() %}
+        {% set count = data.counts[label] %}
+        <a class="segment {{ key }}{{ ' zero' if not count }}" href="#gradebook" data-status="{{ key }}" data-lab="{{ i }}"
+           aria-label="{{ lab.name }} · {{ label }} · {{ count }} из {{ size }}" title="{{ lab.name }} · {{ label }} · {{ count }} из {{ size }}">
+          <span>{{ label }}</span><b>{{ count }}{% if key == 'passed' %}/{{ size }}{% endif %}</b>
+        </a>
+        {% endfor %}
+        <div class="mean">
+          {% if lab.maximum %}<strong>{{ data.average }}{% if data.graded %}/{{ lab.maximum }}{% endif %}</strong>
+          <small>С баллами {{ data.graded }}</small>
+          {% else %}<small>Без баллов</small>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="card match-panel" id="matches" tabindex="-1">
+    <div class="section-heading"><h2>Активные пары</h2>
+      {% if summary.flags %}<a href="#gradebook" data-filter="matches">Участники</a>{% endif %}
+    </div>
+    {% if summary.flags %}
+    <div class="match-list" role="region" aria-label="Совпадения в последних принятых работах" tabindex="0">
+      {% for p in summary.flags %}
+      <a class="match" href="{{ match_url(p) }}">
+        <strong>{{ p.a }} <span>и</span> {{ p.b }}</strong>
+        <span class="match-detail">{{ p.lab }}{% if p.cid_a != p.cid_b %} · разные загрузки{% endif %}</span>
+        <span class="metrics">
+          <span {% if p.code_hit %}class="hit"{% endif %}>Код {{ p.code_total|pct }}{% if p.code_hit %}<span class="sr-only"> достиг порога</span>{% endif %}</span>
+          <span {% if p.text_hit %}class="hit"{% endif %}>Текст {{ p.text|pct }}{% if p.text_hit %}<span class="sr-only"> достиг порога</span>{% endif %}</span>
+        </span>
+      </a>
+      {% endfor %}
+    </div>
+    <p class="match-hint">Галочка отмечает показатель, достигший порога. Решение принимает преподаватель.</p>
+    {% else %}
+    <p class="mute">В последних принятых работах нет отмеченных пар.</p>
+    {% endif %}
+  </section>
+</div>

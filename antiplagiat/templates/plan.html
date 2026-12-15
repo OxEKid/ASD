@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% set active = "plans" %}
+{% block title %}{{ plan.group }} · {{ plan.discipline }} · Ведомость БРС{% endblock %}
+{% block styles %}{% include "_plans.css" %}{% include "_board.css" %}{% endblock %}
+{% block body %}
+{% if plan_error %}<p class="notice" role="alert">{{ plan_error }}</p>{% endif %}
+{% set status_keys = {"Зачтено": "passed", "Не проверено": "review", "Не зачтено": "fail", "Ошибка загрузки": "error", "Не сдано": "absent"} %}
+{% include "_overview.html" %}
+<section class="card section gradebook" id="gradebook" tabindex="-1">
+  {% include "_filters.html" %}
+  {% if summary.rows %}
+  <div class="scroll section" tabindex="0" role="region" aria-label="Результаты студентов">
+    <table class="compact">
+      <thead><tr>
+        <th scope="col">Студент</th>
+        <th scope="col">Баллы</th>
+        <th scope="col">Процент</th>
+        <th scope="col">Зачтено</th>
+        {% for lab in summary.labs %}<th scope="col" class="lab-cell{{ ' long-label' if lab.name|length > 12 }}">{{ lab.name }} <small>макс. {{ lab.maximum }}</small></th>{% endfor %}
+        <th scope="col">Досдать</th>
+        <th scope="col">Проверить</th>
+      </tr></thead>
+      <tbody>
+      {% for row in summary.rows %}
+        <tr id="{{ student_anchor(row.student) }}"
+            data-filters="{{ 'review' if row.pending }} {{ 'missing' if row.missing }} {{ 'matches' if row.cells|selectattr('matches')|list }} {{ 'complete' if row.complete }}">
+          <td><strong>{{ row.student }}</strong></td>
+          <td data-label="Баллы"><strong>{{ row.total }}/{{ summary.maximum }}</strong></td>
+          <td data-label="Процент">{{ row.percent }}</td>
+          <td data-label="Зачтено"><span class="badge {{ 'all-passed' if row.complete else 'not-all' }}">{{ row.passed }}/{{ summary.labs|length }} · {{ "Все" if row.complete else "Не все" }}</span></td>
+          {% for cell in row.cells %}
+          {% set lab = summary.labs[loop.index0] %}
+          <td class="lab-cell" data-lab="{{ loop.index0 }}" data-status="{{ status_keys[cell.status] }}" data-label="{{ lab.name }} · макс. {{ lab.maximum }}">
+            <div>
+            {% if cell.current %}
+              <a href="/check/{{ cell.current.cid }}#{{ student_anchor(row.student) }}">
+                {% if cell.points is not none %}<strong>{{ cell.points }}/{{ lab.maximum }}</strong> {% endif %}{{ cell.status }}
+              </a>
+            {% elif cell.history %}
+              <a href="/check/{{ cell.history[-1].cid }}/work?{{ query(student=row.student) }}">{{ cell.status }}</a>
+            {% else %}
+              <span class="mute">{{ cell.status }}</span>
+            {% endif %}
+            {% if cell.history|length > 1 %}
+              <details data-kind="attempts">
+                <summary>Попытки · {{ cell.history|length }}</summary>
+                {% for item in cell.history|reverse %}
+                <a href="/check/{{ item.cid }}{{ '#' ~ student_anchor(row.student) if item.accepted else '/work?' ~ query(student=row.student) }}">№{{ item.cid }} ·
+                  {% if not item.accepted %}Ошибка загрузки{% elif item.points is not none %}Зачтено {{ item.points }}/{{ lab.maximum }}{% elif item.decision == 'fail' %}Не зачтено{% else %}Не проверено{% endif %}
+                </a>
+                {% endfor %}
+              </details>
+            {% endif %}
+            {% if cell.matches %}
+              <details data-kind="pairs">
+                <summary>Пары · {{ cell.matches|length }}</summary>
+                {% for p in cell.matches %}<a href="{{ match_url(p) }}">{{ p.b if row.student == p.a else p.a }} · {{ p.score|pct }}</a>{% endfor %}
+              </details>
+            {% endif %}
+            </div>
+          </td>
+          {% endfor %}
+          <td data-label="Досдать">{{ row.missing|join(", ") or "—" }}</td>
+          <td data-label="Проверить">{{ row.pending|join(", ") or "—" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+<section class="card section" id="roster">
+  <h2>Список группы {{ plan.group }}</h2>
+  <details class="roster-box" {% if error or not summary.rows %}open{% endif %}>
+    <summary>Добавить студентов в группу</summary>
+    {% if error %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ error }}{% if reselect %} Выберите файл списка заново.{% endif %}</p>{% endif %}
+    <form action="/plans/{{ plan.id }}/students" method="post" enctype="multipart/form-data">
+      <input type="hidden" name="roster_version" value="{{ plan.roster_version }}">
+      {% include "_roster.html" %}
+      <div class="section"><button class="btn small" type="submit">Добавить студентов</button></div>
+    </form>
+  </details>
+  {% if added is defined and added is not none %}<p role="status" tabindex="-1" autofocus class="mute">{% if added %}Добавлено студентов {{ added }}.{% else %}Все эти имена уже есть в списке.{% endif %}</p>{% endif %}
+  {% if summary.rows or remove_error %}
+  <details class="roster-box" {% if remove_error %}open{% endif %}>
+    <summary>Убрать ошибочную запись из группы</summary>
+    {% if remove_error %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ remove_error }}</p>{% endif %}
+    <p class="mute">Убрать можно только имя без попыток по всем дисциплинам. Учитываются и ошибки загрузки. История и баллы не переносятся.</p>
+    {% if empty_students %}
+    <form action="/plans/{{ plan.id }}/students/remove" method="post">
+      <input type="hidden" name="roster_version" value="{{ plan.roster_version }}">
+      <label class="field">Запись без попыток
+        <select name="student" required>
+          <option value="">Выберите ошибочное имя</option>
+          {% for student in empty_students %}<option value="{{ student }}">{{ student }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="mode"><input type="checkbox" name="confirm" value="remove" required>
+        Убрать выбранную запись из всех ведомостей и будущих CSV группы {{ plan.group }}</label>
+      <button class="btn small" type="submit">Убрать запись</button>
+    </form>
+    {% else %}<p class="mute">В этой группе нет записей без попыток.</p>{% endif %}
+  </details>
+  {% endif %}
+  {% if removed %}<p role="status" tabindex="-1" autofocus>Запись убрана из группы. При следующей загрузке выберите нужного студента в предпросмотре.</p>{% endif %}
+</section>
+<section class="card section" id="history">
+  <h2>История проверок</h2>
+  {% if checks %}
+    <ul class="check-list">{% for check in checks|reverse %}
+      <li><a href="/check/{{ check.id }}">{{ check.lab }} · {{ check.name }}</a><span class="mute">{{ check.created }} · №{{ check.id }}</span></li>
+    {% endfor %}</ul>
+  {% else %}
+    <p class="mute">{% if plan.locked %}Проверки удалены. План закреплён с первой сохранённой попытки.{% else %}Проверок по этой дисциплине пока нет.{% endif %}</p>
+  {% endif %}
+</section>
+<script>{% include "_board.js" %}</script>
+{% endblock %}

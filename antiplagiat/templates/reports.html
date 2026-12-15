@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% set active = "checks" %}
+{% block title %}Отчёты студентов · Антиплагиат{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/check/{{ c.id }}">← К проверке</a>{% if c.plan_id %} / <a href="/plans/{{ c.plan_id }}">Ведомость БРС</a>{% endif %}</p>
+<section class="hero">
+  <div><h1>Отчёты студентов</h1><p>{{ c.name }}{% if c.group %} · Группа {{ c.group }}{% endif %}{% if c.plan_id %} · {{ c.discipline }} · {{ c.lab }}{% endif %}</p></div>
+  <a class="btn ghost" href="/check/{{ c.id }}/export">Скачать HTML-отчёт</a>
+</section>
+{% include "_reports.html" %}
+{% endblock %}
+

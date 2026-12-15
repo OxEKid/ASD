@@ -1,0 +1,34 @@
+<div class="grid">
+  {% for value, label in [(summary.submitted, "Отчётов сдано"), (summary.compared, "Отчётов сравнено"), (summary.flagged, "Пар достигли порога")] %}
+  <div class="card stat"><div class="n">{{ value }}</div><div class="l">{{ label }}</div></div>
+  {% endfor %}
+</div>
+<section class="card section">
+<h2>Отчёты по студентам</h2>
+<div class="scroll"><table class="compact"><thead><tr><th>Студент</th><th>Файл</th><th>Статус</th><th>С чем сравнили в загрузке</th><th>Макс. сходство</th><th>Пар достигли порога</th></tr></thead><tbody>
+{% for row in summary.rows %}
+<tr><td>{{ row.student }}</td><td data-label="Файл">{{ row.report or "—" }}
+{% if row.unusual %}<details><summary>Необычные символы · {{ row.unusual }}</summary><ul>
+{% for ex in row.examples %}<li>{{ "Невидимый символ" if ex.kind == "invisible" else "Латиница" }} {{ ex.point }} · <code>{{ ex.context }}</code></li>{% endfor %}
+</ul>{% if row.unusual > row.examples|length %}<small>Показаны первые {{ row.examples|length }}.</small>{% endif %}</details>{% endif %}
+</td><td data-label="Статус">{{ row.status }}</td><td data-label="С чем сравнили">
+{% if row.peers %}<details><summary>Отчётов · {{ row.compared }}</summary><ul>{% for peer in row.peers %}
+<li>{{ peer.student }} · {{ peer.report }} ({{ peer.pair.text|pct }})</li>{% endfor %}</ul></details>{% else %}—{% endif %}</td>
+<td data-label="Макс. сходство">{{ (row.closest.text if row.closest else none)|pct }}</td><td data-label="Пар к разбору">{{ row.flagged }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+</section>
+<section class="card section">
+<h2>Сходство отчётов</h2>
+<p class="mute">Порог сходства отчётов {{ c.config.text_threshold|threshold_pct }}</p>
+{% if summary.pairs %}
+<div class="scroll"><table class="compact"><thead><tr><th>Студент A</th><th>Студент B</th><th>Сходство</th><th>Совпадения</th></tr></thead><tbody>
+{% for p in summary.pairs %}
+<tr class="{{ 'flag' if p.text >= c.config.text_threshold }}"><td data-label="Студент А">{{ p.a }}</td><td data-label="Студент Б">{{ p.b }}</td>
+<td data-label="Сходство"><span class="badge {{ 'hi' if p.text >= c.config.text_threshold else 'lo' }}">{{ p.text|pct }}</span></td>
+<td class="pair-action">{% if static %}{% if p.flag or all_pairs %}<a href="#{{ (p.a, p.b)|pair_id }}">Открыть пару</a>{% else %}—{% endif %}
+{% else %}<a href="/check/{{ c.id }}/pair?{{ query(a=p.a, b=p.b) }}#report-text">Открыть пару</a>{% endif %}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}<p>Для сравнения нужны два отчёта с достаточным объёмом текста{% if c.templates and c.templates.paragraphs %} после исключения шаблонов{% endif %}.</p>{% endif %}
+</section>

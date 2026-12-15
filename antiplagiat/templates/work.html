@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% set active = "checks" %}
+{% block title %}{{ work.student }} · Загрузка №{{ c.id }} · Антиплагиат{% endblock %}
+{% block styles %}
+main { overflow-wrap:anywhere }
+.attempts { max-height:16rem; overflow:auto; margin:0; padding:0; list-style:none }
+.attempts li { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:center; padding:10px; border-top:1px solid var(--line) }
+.attempts [aria-current] { background:var(--soft) }
+.attempts time { color:var(--mute); margin-right:auto }
+.file pre { padding:14px; tab-size:4; outline-offset:-3px }
+.file:last-child { margin-bottom:0 }
+{% endblock %}
+{% block body %}
+<p class="crumb">
+  <a href="/check/{{ c.id }}">← Проверка №{{ c.id }}</a>
+  {% if c.plan_id %} / <a href="/plans/{{ c.plan_id }}">Ведомость БРС</a>{% endif %}
+</p>
+<section class="hero">
+  <div>
+    <h1>{{ work.student }}</h1>
+    {% if work.original_student %}<p>В загрузке — {{ work.original_student }}</p>{% endif %}
+    <p>{% if c.lab %}{{ c.lab }} · {% endif %}{% if c.discipline %}{{ c.discipline }} · {% endif %}
+       {% if c.group %}Группа {{ c.group }} · {% endif %}Загрузка №{{ c.id }} · {{ c.created }}</p>
+  </div>
+  <a class="btn" href="/check/{{ c.id }}#{{ student_anchor(work.student) }}">
+    {% if c.plan_id and accepted(work) %}К решению по загрузке №{{ c.id }}{% else %}К строке студента{% endif %}
+  </a>
+</section>
+{% if work.errors or not accepted(work) %}
+<section class="notice">
+  <h3>{{ "Замечания при загрузке" if accepted(work) else "Ошибка загрузки · сдача отклонена" }}</h3>
+  {% for reason in work.errors %}<p>{{ reason }}</p>{% else %}<p>Причина не сохранена.</p>{% endfor %}
+</section>
+{% endif %}
+{% if history %}
+<section class="card section">
+  <h2>История попыток · {{ c.lab }}</h2>
+  <ul class="attempts" tabindex="0" aria-label="Попытки от новых к старым">
+    {% for item in history %}
+    <li{% if item.cid == c.id %} aria-current="page"{% endif %}>
+      {% if item.cid == c.id %}<strong>Открыта №{{ item.cid }}</strong>
+      {% else %}<a href="/check/{{ item.cid }}/work?{{ query(student=work.student) }}">Загрузка №{{ item.cid }}</a>{% endif %}
+      <time>{{ item.created }}</time>
+      {% if item.cid == current %}<strong>Текущая попытка</strong>{% endif %}
+      {% if not item.accepted %}<span class="badge hi">Ошибка загрузки</span>
+      {% elif not item.decision %}<span>Не проверено</span>
+      {% elif item.decision.decision == "pass" %}<span>Зачтено · {{ item.decision.points }}/{{ c.maximum }}</span>
+      {% else %}<span>Не зачтено</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% if work.files %}
+<section class="card section">
+  <h2>Исходный код</h2>
+  {% for f in work.files %}
+  <article class="file">
+    <h3 class="fh" id="file-{{ loop.index }}">{{ f.path }} <span class="mute">{{ f.lang }}</span></h3>
+    <pre tabindex="0" aria-labelledby="file-{{ loop.index }}"><code>{{ f.text }}</code></pre>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+{% if work.report or work.report_text or work.report_status == "Текст не извлечён" %}
+<section class="card section">
+  <h2>Отчёт</h2>
+  <div class="file">
+    <h3 class="fh" id="report">{{ work.report or "Отчёт" }} <span class="mute">Извлечённый текст</span></h3>
+    {% if work.report_text %}<pre class="report-preview" tabindex="0" aria-labelledby="report">{{ work.report_text }}</pre>
+    {% else %}<p class="report-preview mute">Текст не извлечён.</p>{% endif %}
+  </div>
+  <p class="mute">Оригинал документа не хранится.</p>
+</section>
+{% endif %}
+{% if not work.files and not work.report_text %}
+<p class="card section mute">Для этой попытки нет сохранённых исходников или текста отчёта.</p>
+{% endif %}
+{% endblock %}
