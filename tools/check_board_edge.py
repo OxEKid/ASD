@@ -91,6 +91,19 @@ def exercise(browser, address):
     other = create_plan(second, "Показ 2")
     old_check = upload(page, first, 0, REPORTS)
     upload(second, other, 0, REPORTS)
+    fields = second.locator("#marks input[name=points]")
+    for field, value in zip(fields.all(), ["6", "7", "13"]):
+        field.fill(value)
+    second.locator("#save-scores").click()
+    assert second.locator("#score-status[role=alert]").is_visible()
+    assert [field.input_value() for field in fields.all()] == ["6", "7", "13"]
+    assert grades(second, other)["Анна"]["Проверить"] == "Алгоритмы"
+    fields.last.fill("8")
+    with second.expect_response("**/scores") as saved:
+        second.locator("#save-scores").click()
+    assert saved.value.json() == {"saved": 3}
+    second.reload()
+    assert [field.input_value() for field in fields.all()] == ["6", "7", "8"]
     baseline = grades(second, other)
     page.goto(first)
     page.locator('[data-tab="matches"]').click()

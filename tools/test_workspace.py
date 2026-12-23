@@ -13,7 +13,10 @@ def test_public_documentation():
     start = (work.ROOT / "00_START.txt").read_text(encoding="utf-8")
     for command in ("ZAPUSK.bat", "work.py serve", "requirements.txt"):
         assert command in start and command in readme
-    assert "](00_START.txt)" in readme
+    assert "Сохранить оценки" in readme
+    for name in ("00_START.txt", "docs/usage.md", "docs/methods.md", "docs/experiments.md"):
+        assert f"]({name})" in readme
+        assert (work.ROOT / name).read_text(encoding="utf-8").strip()
 
 
 def test_workspace_links_resolve():
@@ -93,7 +96,7 @@ def audit_git(monkeypatch):
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w") as z:
         for name in ["antiplagiat/__main__.py", "antiplagiat/templates/base.html",
-                     "demo/demo_LR3.zip", "requirements.txt", "README.md", "00_START.txt",
+                     "demo/demo_LR3.zip", "requirements.txt", "README.md", "docs/usage.md",
                      "tests/answers.py", "antiplagiat/notes.md", "antiplagiat/private.db",
                      "local/incoming/a.zip", "demo/unrelated.zip", "work.py"]:
             z.writestr(name, b"example")
