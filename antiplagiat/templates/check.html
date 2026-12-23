@@ -7,6 +7,11 @@ tr[id] { scroll-margin-block:72px }
 #marks tr:target, #files tr:target {
   background:var(--soft); outline:2px solid var(--acc); outline-offset:-2px;
 }
+.save-scores {
+  position:sticky; top:0; z-index:1; padding:10px 0; background:var(--card);
+  border-bottom:1px solid var(--line); font-size:14px;
+}
+.save-scores [role=alert] { color:var(--hi) }
 .row-context { display:none }
 tr:target .row-context { display:block; margin-top:6px; font-size:13px }
 .student-info a { display:inline-block; margin-top:4px }
@@ -153,6 +158,13 @@ tr:target .row-context { display:block; margin-top:6px; font-size:13px }
   <h2>Баллы БРС · {{ c.lab }} · максимум {{ c.maximum }}</h2>
   <p class="mute">Решение относится к загрузке №{{ c.id }}. Сходство на баллы не влияет.</p>
   {% set points_hint = "0 баллов означает зачёт. Для пересдачи выберите „Не зачтено“." %}
+  {% if state.accepted %}
+  <div class="actions save-scores">
+    <button class="btn" type="button" id="save-scores">Сохранить оценки</button>
+    <span id="score-status" role="status">Сохранятся изменённые баллы. Пустые поля пропускаются.</span>
+  </div>
+  <script>{% include "_scores.js" %}</script>
+  {% endif %}
   <script>
   // Числовое поле может отбросить разделитель и превратить «1/5» в 15.
   // Сверяем всю строку до отправки, в том числе при вставке из буфера.
@@ -212,7 +224,7 @@ tr:target .row-context { display:block; margin-top:6px; font-size:13px }
         <form action="/check/{{ c.id }}/decision" method="post" class="mark-form">
           <input type="hidden" name="student" value="{{ s }}">
           <button class="btn ghost small" name="decision" value="fail">Не зачтено</button>
-          {% if decision %}<button name="decision" value="reset">Сбросить</button>{% endif %}
+          <button name="decision" value="reset" {% if not decision %}hidden{% endif %}>Сбросить</button>
         </form>
       </div>
       <small class="row-context mute">Максимум {{ c.maximum }}. {{ points_hint }}</small>

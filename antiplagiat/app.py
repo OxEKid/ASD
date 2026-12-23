@@ -14,6 +14,7 @@ from unicodedata import normalize
 from urllib.parse import urlencode
 from fastapi import FastAPI, File, Form, UploadFile, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from pydantic import BaseModel, StrictStr
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.concurrency import run_in_threadpool
 from . import analyzer, db, gradebook, loader, __version__
@@ -354,14 +355,37 @@ def export_check(cid: int):
     })
 
 
+def parse_points(points: str) -> int | None:
+    if not points:
+        return None
+    if not points.isascii() or not points.isdecimal() or len(points) > len(str(db.SQLITE_MAX_INT)):
+        raise ValueError("Введите целое неотрицательное число баллов.")
+    return int(points)
+
+
+class Score(BaseModel):
+    student: StrictStr
+    points: StrictStr
+
+
+@app.post("/check/{cid}/scores")
+def save_scores(cid: int, rows: list[Score]):
+    try:
+        scores = [(row.student, parse_points(row.points)) for row in rows if row.points != ""]
+        if not scores:
+            raise ValueError("Введите баллы хотя бы одному студенту.")
+        if not db.set_scores(cid, scores):
+            raise HTTPException(404, "Проверка удалена или не найдена.")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return {"saved": len(scores)}
+
+
 @app.post("/check/{cid}/decision")
 def save_decision(cid: int, student: str = Form(...), decision: str = Form(...),
                   points: str = Form(""), back: str = Form("")):
-    if points and (not points.isascii() or not points.isdecimal() or len(points) > len(str(db.SQLITE_MAX_INT))):
-        raise HTTPException(400, "Введите целое неотрицательное число баллов.")
     try:
-        saved = db.set_decision(cid, student, "" if decision == "reset" else decision,
-                                int(points) if points else None)
+        saved = db.set_decision(cid, student, "" if decision == "reset" else decision, parse_points(points))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     if not saved:

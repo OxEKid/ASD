@@ -474,6 +474,15 @@ def decisions() -> dict[tuple[int, str], dict]:
 
 def set_decision(check_id: int, student: str, decision: str, points: int | None = None) -> bool:
     """Решение относится к конкретной попытке. Сброс удаляет только его."""
+    return _save_decisions(check_id, [(student, decision, points)])
+
+
+def set_scores(check_id: int, scores: list[tuple[str, int]]) -> bool:
+    """Все баллы одной загрузки сохраняются вместе или отклоняются целиком."""
+    return _save_decisions(check_id, [(name, "pass", points) for name, points in scores])
+
+
+def _save_decisions(check_id: int, changes: list[tuple[str, str, int | None]]) -> bool:
     with _con() as con:
         row = _begin_check_update(con, check_id)
         if not row:
@@ -481,21 +490,29 @@ def set_decision(check_id: int, student: str, decision: str, points: int | None 
         check = json.loads(row["result"])
         if check.get("grading") != "brs":
             raise ValueError("Баллы можно выставлять только за работы из плана.")
-        if not any(w["student"] == student and accepted(w) for w in check["works"]):
-            raise ValueError("Решение можно принять только по принятой работе студента.")
-        if decision == "pass":
-            maximum = check["maximum"]
-            if type(points) is not int or not 0 <= points <= maximum:
-                raise ValueError(f"Укажите целое число баллов от 0 до {maximum}.")
-        elif decision not in ("fail", "") or points is not None:
-            raise ValueError("Выберите решение. Баллы указывают только для зачтённой работы.")
-        if decision == "":
-            con.execute("DELETE FROM decisions WHERE check_id=? AND student=?", (check_id, student))
-        else:
-            con.execute("""
-                INSERT INTO decisions(check_id, student, decision, points) VALUES (?, ?, ?, ?)
-                ON CONFLICT(check_id, student) DO UPDATE SET decision=excluded.decision, points=excluded.points
-            """, (check_id, student, decision, points))
+        eligible = {w["student"] for w in check["works"] if accepted(w)}
+        seen = set()
+        for student, decision, points in changes:
+            if student not in eligible:
+                raise ValueError("Решение можно принять только по принятой работе студента.")
+            if student in seen:
+                raise ValueError(f"Студент {student} указан дважды.")
+            seen.add(student)
+            if decision == "pass":
+                maximum = check["maximum"]
+                if type(points) is not int or not 0 <= points <= maximum:
+                    raise ValueError(f"{student} — укажите целое число баллов от 0 до {maximum}.")
+            elif decision not in ("fail", "") or points is not None:
+                raise ValueError("Выберите решение. Баллы указывают только для зачтённой работы.")
+
+        for student, decision, points in changes:
+            if decision == "":
+                con.execute("DELETE FROM decisions WHERE check_id=? AND student=?", (check_id, student))
+            else:
+                con.execute("""
+                    INSERT INTO decisions(check_id, student, decision, points) VALUES (?, ?, ?, ?)
+                    ON CONFLICT(check_id, student) DO UPDATE SET decision=excluded.decision, points=excluded.points
+                """, (check_id, student, decision, points))
         return True
 
 def delete(check_id: int) -> bool:
